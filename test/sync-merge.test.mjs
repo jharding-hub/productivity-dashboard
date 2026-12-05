@@ -1005,3 +1005,77 @@ test('FIX (new id + tombstone): the moved item exists once, only at its new loca
     assert.equal(out.tlBlocks[0].linkedId, 'st9', 'stamped relink beats the stale block');
   }
 });
+
+// ── Missed-repeat sweep on two devices merges to ONE copy (2026-12-05) ──────
+// legacy.js _sweepMissedRepeats replaces a missed repeat with
+// _missedRepeatCopy (new id derived from old id + new date) and tombstones the
+// old id. Two devices that both sweep the same item, before either has seen
+// the other's write, must reconcile to exactly one copy and no old item.
+{
+  const { _missedRepeatCopy } = require('../public/recurrence-engine.js');
+  // Same steps as the sweep, minus save/render.
+  function sweepLikeLegacy(st, today, when){
+    const tomb = Object.assign({}, st._tombstones || {});
+    const tasks = st.tasks.map(t => {
+      const c = _missedRepeatCopy(t, 'tk', today);
+      if (!c) return t;
+      tomb[t.id] = when;
+      return c;
+    });
+    const projects = st.projects.map(p => Object.assign({}, p, { subtasks: p.subtasks.map(s => {
+      const c = _missedRepeatCopy(s, 'st', today);
+      if (!c) return s;
+      tomb[s.id] = when;
+      return c;
+    }) }));
+    return Object.assign({}, st, { tasks, projects, _tombstones: tomb });
+  }
+  const start = () => ({
+    tasks: [
+      { id: 'tkOLD', name: 'Check HSE Schedule', due: '2026-12-03', recurrence: { freq: 'weekly', interval: 1 }, done: false },
+      { id: 'tkPLAIN', name: 'one-off', due: '2026-12-01', done: false },
+    ],
+    projects: [{ id: 'p1', name: 'P', subtasks: [
+      { id: 'stOLD', name: 'daily', due: '2026-12-02', recurrence: { freq: 'daily', interval: 1 }, done: false },
+    ] }],
+    _tombstones: {},
+  });
+
+  test('two clients sweeping the same missed repeat merge to one copy', () => {
+    const A = sweepLikeLegacy(start(), '2026-12-05', '2026-12-05T13:00:00.000Z');
+    const B = sweepLikeLegacy(start(), '2026-12-05', '2026-12-05T13:00:07.000Z');
+    for (const merged of [reconcileSync(A, B), reconcileSync(B, A)]) {
+      const hse = merged.tasks.filter(t => t.name === 'Check HSE Schedule');
+      assert.equal(hse.length, 1, 'exactly one copy');
+      assert.equal(hse[0].due, '2026-12-10');
+      assert.ok(!merged.tasks.some(t => t.id === 'tkOLD'), 'old item gone');
+      assert.ok(merged._tombstones.tkOLD, 'old id tombstoned');
+      assert.ok(merged.tasks.some(t => t.id === 'tkPLAIN' && t.due === '2026-12-01'), 'non-repeating task unchanged');
+      const subs = merged.projects[0].subtasks;
+      assert.equal(subs.length, 1, 'exactly one subtask copy');
+      assert.equal(subs[0].due, '2026-12-05');
+      assert.ok(merged._tombstones.stOLD);
+    }
+  });
+
+  test('a stale client that has not swept cannot bring the old item back', () => {
+    const A = sweepLikeLegacy(start(), '2026-12-05', '2026-12-05T13:00:00.000Z');
+    const stale = start();
+    const merged = reconcileSync(stale, A);
+    assert.equal(merged.tasks.filter(t => t.name === 'Check HSE Schedule').length, 1);
+    assert.ok(!merged.tasks.some(t => t.id === 'tkOLD'));
+    assert.equal(merged.projects[0].subtasks.length, 1);
+  });
+
+  test('a swept copy completed on one device is not re-created by the other sweeping later', () => {
+    const A = sweepLikeLegacy(start(), '2026-12-05', '2026-12-05T13:00:00.000Z');
+    const copyId = A.tasks.find(t => t.name === 'Check HSE Schedule').id;
+    // A completes the copy: removed + tombstoned.
+    A.tasks = A.tasks.filter(t => t.id !== copyId);
+    A._tombstones[copyId] = '2026-12-05T14:00:00.000Z';
+    // B was offline, sweeps the old item later and makes the same id.
+    const B = sweepLikeLegacy(start(), '2026-12-05', '2026-12-05T15:00:00.000Z');
+    const merged = reconcileSync(B, A);
+    assert.ok(!merged.tasks.some(t => t.name === 'Check HSE Schedule'), 'completed copy stays completed');
+  });
+}

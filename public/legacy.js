@@ -2004,6 +2004,10 @@ async function load(){
   // from treating previously-seen panels as new and hiding them on refresh
   if(!state.knownPanels) state.knownPanels=[];
   state.panelOrder.forEach(id=>{if(!state.knownPanels.includes(id))state.knownPanels.push(id);});
+  // Missed repeats skip ahead, on the reconciled state and before the boot
+  // render (see _sweepMissedRepeats). Its save() before the cloud read is done
+  // is held and sent by initApp, like any other early save.
+  try{ if(typeof _sweepMissedRepeats==='function')_sweepMissedRepeats({render:false}); }catch(e){console.warn('[recur] missed-repeat sweep failed',e);}
 }
 
 // REAL-TIME LISTENER -- syncs changes from other devices (per-user)
@@ -3246,6 +3250,53 @@ function _recurNextCopy(item,prefix){
   delete c.gcalEventId;delete c.updatedAt;delete c.completedAt;delete c.linkGroupId;delete c.recurAnchor;
   return c;
 }
+// ── Missed repeats skip ahead (2026-12-05) ──
+// A repeat left undone past its date used to sit in Today's overdue group
+// forever, and its next copy never appeared until it was ticked or skipped.
+// Now every load and every day change replaces it with its next occurrence on
+// or after today (a missed daily -> today's; a missed Thursday -> next
+// Thursday). An ended series (until) is left where it is.
+// Sync-safe by construction (CLAUDE.md "Sync invariants"): the replacement is
+// a NEW id plus _tombstone(oldId), never a due-date bump of the old id, and
+// that new id is DERIVED from the old id + new date (_missedRepeatCopy in
+// recurrence-engine.js) -- two devices that both sweep the same item make the
+// same id and the merge keeps one copy. Not run from onSnapshot: load() and
+// the day-change hooks are the only callers.
+// Google Calendar: the old occurrence's event (gcalEventId) is left alone --
+// it records what was scheduled that day, the same as a completed occurrence's
+// event is left alone. The new copy carries no gcalEventId, exactly like the
+// copy a completion or "This one only" makes.
+// opts.render===false: the caller renders right after (load, day change).
+function _sweepMissedRepeats(opts){
+  if(typeof _missedRepeatCopy!=='function'||!state)return 0;
+  var today=todayStr(),moved=0;
+  function sweep(arr,prefix){
+    if(!Array.isArray(arr))return;
+    for(var i=arr.length-1;i>=0;i--){
+      var old=arr[i];
+      var c=_missedRepeatCopy(old,prefix,today);
+      if(!c)continue;
+      // Another device already swept it (its copy arrived in the merge), or
+      // that copy was since completed/deleted there (tombstoned): retire the
+      // old item only, never add a second or resurrected copy.
+      var have=(state._tombstones&&state._tombstones[c.id])||arr.some(function(x){return x&&x.id===c.id;});
+      _tombstone(old.id);
+      _tlUnlinkBlocks(old.id);
+      if(have)arr.splice(i,1);else arr[i]=c;
+      moved++;
+    }
+  }
+  sweep(state.tasks,'tk');
+  (state.projects||[]).forEach(function(p){if(p)sweep(p.subtasks,'st');});
+  if(!moved)return 0;
+  save();
+  if(!(opts&&opts.render===false)&&_appDataReady){
+    try{ renderProjects();renderTaskList();renderTimeline(); }catch(e){}
+    try{ if(typeof renderTodayView==='function')renderTodayView(); }catch(e){}
+    try{ if(typeof updateAllTileSummaries==='function')updateAllTileSummaries(); }catch(e){}
+  }
+  return moved;
+}
 // onSeries/onOne are the two outcomes; a non-recurring delete skips the
 // dialog and runs onSeries (the plain delete) exactly as before.
 function _askRecurDelete(isRecurring,msg,onSeries,onOne){
@@ -4146,6 +4197,8 @@ function _applyDayAnchor(){
 // Used when the effective day changes under the app's feet -- which is exactly
 // what changing the anchor does.
 function _rerenderForDayChange(){
+  // Missed repeats first, so the renders below already show them moved.
+  try{ if(typeof _sweepMissedRepeats==='function')_sweepMissedRepeats({render:false}); }catch(e){}
   try{ renderProjects();renderReminders();renderThoughts();renderNotes();renderRoutines();renderTaskList();renderTimeline(); }catch(e){}
   try{ if(typeof renderTodayView==='function')renderTodayView(); }catch(e){}
   try{ if(typeof updateAllTileSummaries==='function')updateAllTileSummaries(); }catch(e){}
@@ -17213,6 +17266,7 @@ function _dayRolloverTick(){
   // window focus) means no second timer and no extra wake-ups.
   try { if(typeof _dueCountdownTick==='function')_dueCountdownTick(); } catch(e){}
   try { if(typeof _sweepPastReminders==='function')_sweepPastReminders(); } catch(e){}
+  try { if(typeof _sweepMissedRepeats==='function')_sweepMissedRepeats(); } catch(e){}
   try { if(typeof _updateWidgetSnapshot==='function')_updateWidgetSnapshot(); } catch(e){}
 }
 _dayRolloverTick();

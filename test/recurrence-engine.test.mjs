@@ -18,7 +18,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 
-const { _nextRecurrenceDate, _nextOccurrenceOnOrAfter } = require('../public/recurrence-engine.js');
+const { _nextRecurrenceDate, _nextOccurrenceOnOrAfter, _missedRepeatCopy } = require('../public/recurrence-engine.js');
 
 // Fixed reference instant, a Wednesday, matching quick-add-parser.test.mjs's
 // pattern of pinning one NOW per file.
@@ -284,4 +284,41 @@ test('skip-ahead: malformed input returns null', () => {
   assert.equal(_nextOccurrenceOnOrAfter('2026-12-03', { freq: 'daily', interval: 1 }, '', undefined), null);
   assert.equal(_nextOccurrenceOnOrAfter('2026-12-03', { freq: 'daily', interval: 1 }, 'junk', undefined), null);
   assert.equal(skip('2026-12-03', null), null);
+});
+
+// ── _missedRepeatCopy: the replacement item the sweep in legacy.js uses ─────
+const weeklyThu = { id: 'tk123', name: 'Check HSE Schedule', due: '2026-12-03', time: '15:00',
+  recurrence: { freq: 'weekly', interval: 1 }, done: false, gcalEventId: 'g1',
+  updatedAt: 1, recurAnchor: '2026-12-03' };
+test('missed copy: moves to next occurrence with a new, stable id', () => {
+  const c = _missedRepeatCopy(weeklyThu, 'tk', TODAY);
+  assert.equal(c.due, '2026-12-10');
+  assert.equal(c.done, false);
+  assert.equal(c.time, '15:00');
+  assert.equal(c.name, 'Check HSE Schedule');
+  assert.ok(c.id.startsWith('tk'));
+  assert.notEqual(c.id, weeklyThu.id, 'never reuses the old id');
+  for (const k of ['gcalEventId', 'updatedAt', 'completedAt', 'recurAnchor', 'linkGroupId']) assert.ok(!(k in c), k + ' dropped');
+  // Same input on another device -> the same id.
+  assert.equal(_missedRepeatCopy(JSON.parse(JSON.stringify(weeklyThu)), 'tk', TODAY).id, c.id);
+  // Original untouched.
+  assert.equal(weeklyThu.due, '2026-12-03');
+});
+test('missed copy: subtask prefix and linked group re-derived', () => {
+  const s = { id: 'st9', name: 'x', due: '2026-12-04', recurrence: { freq: 'daily', interval: 1 }, linkGroupId: 'lg1' };
+  const a = _missedRepeatCopy(s, 'st', TODAY);
+  const b = _missedRepeatCopy(Object.assign({}, s, { id: 'st10' }), 'st', TODAY);
+  assert.ok(a.id.startsWith('st'));
+  assert.equal(a.due, TODAY);
+  assert.notEqual(a.linkGroupId, 'lg1');
+  assert.equal(a.linkGroupId, b.linkGroupId, 'linked copies stay linked to each other');
+  assert.notEqual(a.id, b.id);
+});
+test('missed copy: null for not-missed, done, non-repeating or ended items', () => {
+  assert.equal(_missedRepeatCopy(Object.assign({}, weeklyThu, { due: TODAY }), 'tk', TODAY), null);
+  assert.equal(_missedRepeatCopy(Object.assign({}, weeklyThu, { due: '2026-12-10' }), 'tk', TODAY), null);
+  assert.equal(_missedRepeatCopy(Object.assign({}, weeklyThu, { done: true }), 'tk', TODAY), null);
+  assert.equal(_missedRepeatCopy({ id: 'tk1', due: '2026-12-01' }, 'tk', TODAY), null);
+  assert.equal(_missedRepeatCopy(Object.assign({}, weeklyThu, { recurrence: { freq: 'weekly', interval: 1, until: '2026-12-06' } }), 'tk', TODAY), null);
+  assert.equal(_missedRepeatCopy(null, 'tk', TODAY), null);
 });

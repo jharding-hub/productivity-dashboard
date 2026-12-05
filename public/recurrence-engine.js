@@ -162,11 +162,50 @@
     return _nextRecurrenceDate(dueStr, recurrence, t, anchorStr);
   }
 
+  // Short stable hash (two FNV-1a 32-bit passes, base36) -- the same input
+  // always gives the same string on every device.
+  function stableHash(str) {
+    function fnv(seed) {
+      var h = seed >>> 0;
+      for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+      return h.toString(36);
+    }
+    return fnv(2166136261) + fnv(0x9747b28c);
+  }
+
+  // The replacement for a missed repeat (2026-12-05): a copy of `item` moved to
+  // its next occurrence on or after todayStr, or null when the item isn't a
+  // missed repeat (done, not recurring, not past due) or its series has ended.
+  // Built like legacy.js _recurNextCopy (deep copy, new due, not done, the
+  // per-occurrence fields dropped) with ONE difference: the id is DERIVED from
+  // the old id + the new due date instead of the clock. Two devices that both
+  // sweep the same missed item then make the SAME new id, and reconcileSync's
+  // union-by-id keeps a single copy. A linked subtask's linkGroupId is
+  // re-derived the same way, so its copies in other projects stay linked to
+  // each other (they sweep to the same date) but not to the old group.
+  // prefix: 'tk' for tasks, 'st' for subtasks.
+  function _missedRepeatCopy(item, prefix, todayStr) {
+    if (!item || item.id == null || item.done || !item.recurrence || !item.due || !todayStr) return null;
+    if (!(item.due < todayStr)) return null;
+    var nextDue = _nextOccurrenceOnOrAfter(item.due, item.recurrence, todayStr, item.recurAnchor);
+    if (!nextDue || nextDue < todayStr) return null;
+    var c = JSON.parse(JSON.stringify(item));
+    c.id = prefix + 'm' + stableHash(String(item.id) + '|' + nextDue);
+    c.due = nextDue;
+    c.done = false;
+    delete c.gcalEventId; delete c.updatedAt; delete c.completedAt; delete c.recurAnchor;
+    if (item.linkGroupId) c.linkGroupId = 'lg' + 'm' + stableHash(String(item.linkGroupId) + '|' + nextDue);
+    else delete c.linkGroupId;
+    return c;
+  }
+
   if (typeof window !== 'undefined') {
     window._nextRecurrenceDate = _nextRecurrenceDate;
     window._nextOccurrenceOnOrAfter = _nextOccurrenceOnOrAfter;
+    window._missedRepeatCopy = _missedRepeatCopy;
   }
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { _nextRecurrenceDate: _nextRecurrenceDate, _nextOccurrenceOnOrAfter: _nextOccurrenceOnOrAfter };
+    module.exports = { _nextRecurrenceDate: _nextRecurrenceDate, _nextOccurrenceOnOrAfter: _nextOccurrenceOnOrAfter,
+      _missedRepeatCopy: _missedRepeatCopy };
   }
 })();
