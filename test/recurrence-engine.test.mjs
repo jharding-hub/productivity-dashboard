@@ -18,7 +18,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 
-const { _nextRecurrenceDate } = require('../public/recurrence-engine.js');
+const { _nextRecurrenceDate, _nextOccurrenceOnOrAfter } = require('../public/recurrence-engine.js');
 
 // Fixed reference instant, a Wednesday, matching quick-add-parser.test.mjs's
 // pattern of pinning one NOW per file.
@@ -213,4 +213,75 @@ test('"this one only" moved EARLIER keeps the series and skips the replaced day'
 test('"this one only" moved LATER on time keeps the series day', () => {
   // Sat 08-22 moved to Mon 08-24 only; done Monday -> Sat 08-29.
   assert.equal(_nextRecurrenceDate('2026-08-24', { freq: 'weekly', interval: 1 }, NOW, '2026-08-22'), '2026-08-29');
+});
+
+// ── Missed-repeat skip-ahead (2026-12-05) ─────────────────────────────────
+// _nextOccurrenceOnOrAfter(due, rule, today, anchor): the first occurrence on
+// or after TODAY for a repeat left undone past its date. Today is passed as a
+// day string (legacy.js passes todayStr(), which respects the day anchor), so
+// no NOW is needed. TODAY is Sat 2026-12-05.
+const TODAY = '2026-12-05';
+const skip = (due, r, anchor) => _nextOccurrenceOnOrAfter(due, r, TODAY, anchor);
+test('skip-ahead: daily missed becomes today', () => {
+  assert.equal(skip('2026-12-03', { freq: 'daily', interval: 1 }), '2026-12-05');
+  assert.equal(skip('2026-11-01', { freq: 'daily', interval: 1 }), '2026-12-05');
+});
+test('skip-ahead: daily interval N counts from yesterday', () => {
+  // Floor is yesterday (Fri 12-04), +3 -> Mon 12-07.
+  assert.equal(skip('2026-12-01', { freq: 'daily', interval: 3 }), '2026-12-07');
+});
+test('skip-ahead: weekly Thursday missed becomes next Thursday', () => {
+  assert.equal(skip('2026-12-03', { freq: 'weekly', interval: 1 }), '2026-12-10');
+  // Missed for weeks: still lands on the next Thursday, not several copies.
+  assert.equal(skip('2026-11-12', { freq: 'weekly', interval: 1 }), '2026-12-10');
+});
+test('skip-ahead: weekly on its own weekday that is today becomes today', () => {
+  // Every Saturday, missed last Saturday -> today.
+  assert.equal(skip('2026-11-28', { freq: 'weekly', interval: 1 }), '2026-12-05');
+});
+test('skip-ahead: biweekly keeps its parity', () => {
+  // Every other Thursday from 11-19: 12-03 (missed), next 12-17.
+  assert.equal(skip('2026-12-03', { freq: 'weekly', interval: 2 }), '2026-12-17');
+  assert.equal(skip('2026-11-19', { freq: 'weekly', interval: 2 }), '2026-12-17'); // 12-03 already passed
+});
+test('skip-ahead: weekly day-set picks the next day in the set', () => {
+  // Mon/Wed/Fri (1,3,5), missed Wed 12-02 -> Mon 12-07.
+  assert.equal(skip('2026-12-02', { freq: 'weekly', interval: 1, days: [1, 3, 5] }), '2026-12-07');
+  // Sat/Sun (0,6) -> today (Sat).
+  assert.equal(skip('2026-11-29', { freq: 'weekly', interval: 1, days: [0, 6] }), '2026-12-05');
+});
+test('skip-ahead: monthly same-date', () => {
+  // The 3rd of every month, missed Dec 3 -> Jan 3.
+  assert.equal(skip('2026-12-03', { freq: 'monthly', interval: 1 }), '2027-01-03');
+  // The 5th, missed Nov 5 -> today (Dec 5).
+  assert.equal(skip('2026-11-05', { freq: 'monthly', interval: 1 }), '2026-12-05');
+  // The 31st, missed Oct 31 -> Dec 31 (Nov clamps to 30th, which is past).
+  assert.equal(skip('2026-10-31', { freq: 'monthly', interval: 1 }), '2026-12-31');
+});
+test('skip-ahead: monthly Nth weekday', () => {
+  // 1st Thursday (Dec 3) missed -> 1st Thursday of Jan (Jan 7 2027).
+  assert.equal(skip('2026-12-03', { freq: 'monthly', interval: 1, nth: 1, weekday: 4 }), '2027-01-07');
+  // Last Friday of Nov (11-27) missed -> last Friday of Dec (12-25).
+  assert.equal(skip('2026-11-27', { freq: 'monthly', interval: 1, nth: -1, weekday: 5 }), '2026-12-25');
+});
+test('skip-ahead: ended series (until) returns null', () => {
+  assert.equal(skip('2026-12-03', { freq: 'weekly', interval: 1, until: '2026-12-06' }), null);
+  // until reached exactly on the next date still counts.
+  assert.equal(skip('2026-12-03', { freq: 'weekly', interval: 1, until: '2026-12-10' }), '2026-12-10');
+});
+test('skip-ahead: recurAnchor keeps a carried-over weekly on its own weekday', () => {
+  // Every Thursday; the 11-26 copy was carried to Mon 11-30 and missed again.
+  assert.equal(skip('2026-11-30', { freq: 'weekly', interval: 1 }, '2026-11-26'), '2026-12-10');
+  // Without the anchor it would drift to Monday.
+  assert.equal(skip('2026-11-30', { freq: 'weekly', interval: 1 }), '2026-12-07');
+});
+test('skip-ahead: "this one only" moved earlier then missed skips the day it replaced', () => {
+  // Every Saturday; today's (12-05) copy was moved to Fri 12-04 and missed.
+  // That Friday copy WAS today's Saturday, so the next is Sat 12-12.
+  assert.equal(skip('2026-12-04', { freq: 'weekly', interval: 1 }, '2026-12-05'), '2026-12-12');
+});
+test('skip-ahead: malformed input returns null', () => {
+  assert.equal(_nextOccurrenceOnOrAfter('2026-12-03', { freq: 'daily', interval: 1 }, '', undefined), null);
+  assert.equal(_nextOccurrenceOnOrAfter('2026-12-03', { freq: 'daily', interval: 1 }, 'junk', undefined), null);
+  assert.equal(skip('2026-12-03', null), null);
 });

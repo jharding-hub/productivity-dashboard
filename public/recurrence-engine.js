@@ -146,6 +146,27 @@
     return next;
   }
 
-  if (typeof window !== 'undefined') window._nextRecurrenceDate = _nextRecurrenceDate;
-  if (typeof module !== 'undefined' && module.exports) module.exports = { _nextRecurrenceDate: _nextRecurrenceDate };
+  // Missed-repeat skip-ahead (2026-12-05): the first occurrence ON OR AFTER
+  // todayStr ('YYYY-MM-DD', the anchored local day) for a repeat whose due
+  // date has already passed. _nextRecurrenceDate returns the first date
+  // strictly after its floor, so passing "now" = the day before today makes
+  // the floor yesterday and the answer today or later. A missed daily task
+  // becomes today's; a missed Thursday weekly becomes the next Thursday
+  // (recurAnchor, as anchorStr, keeps a carried-over series on its own day).
+  // null when the series has ended (until) or the input is malformed.
+  function _nextOccurrenceOnOrAfter(dueStr, recurrence, todayStr, anchorStr) {
+    if (!todayStr) return null;
+    var t = new Date(todayStr + 'T12:00:00');
+    if (isNaN(t.getTime())) return null;
+    t.setDate(t.getDate() - 1);
+    return _nextRecurrenceDate(dueStr, recurrence, t, anchorStr);
+  }
+
+  if (typeof window !== 'undefined') {
+    window._nextRecurrenceDate = _nextRecurrenceDate;
+    window._nextOccurrenceOnOrAfter = _nextOccurrenceOnOrAfter;
+  }
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = { _nextRecurrenceDate: _nextRecurrenceDate, _nextOccurrenceOnOrAfter: _nextOccurrenceOnOrAfter };
+  }
 })();
