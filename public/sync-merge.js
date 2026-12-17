@@ -155,12 +155,100 @@ function mergeDeviceHeartbeats(a, b){
   return out;
 }
 
+// ── Stale-device rule (docs/plans/tombstone-pruning.md, Phase 1) ─────────
+// Tombstones will be pruned after 90 days (Phase 2, not built yet). Once one
+// is gone, the merge can no longer tell "deleted elsewhere" from "added here
+// and not uploaded yet": a device that was offline past the window would union
+// a long-deleted item straight back for everyone.
+//
+// _tombstoneFloor (synced, ISO) records the prune cutoff: every deletion
+// before it may have been forgotten. A device whose last successful cloud
+// sync is earlier than floor + margin (or unknown) is STALE: it may hold an
+// item whose deletion it never heard of. For that merge, items that exist
+// ONLY in its local copy are not put back into the live arrays. They are
+// returned in _parked for the caller to set aside for the user to review
+// (restore under a NEW id, or discard). Nothing resurrects on its own and
+// nothing typed offline is lost.
+//
+// The margin covers drift in the deleting devices' clocks (deletedAt is
+// stamped by the device; lastSyncedAt and the floor come from server time).
+var SYNC_VERSION = 2;
+var TOMBSTONE_STALE_MARGIN_MS = 7*24*60*60*1000;
+
+function _syncMs(v){
+  if(typeof v==='number') return isFinite(v) ? v : NaN;
+  if(typeof v==='string' && v) return Date.parse(v);
+  return NaN;
+}
+
+// Later floor wins. A missing or unparseable value never erases a valid one.
+function mergeTombstoneFloor(a, b){
+  var am=_syncMs(a), bm=_syncMs(b);
+  if(isNaN(am)) return isNaN(bm) ? undefined : b;
+  if(isNaN(bm)) return a;
+  return bm > am ? b : a;
+}
+
+// True when a floor exists and this device's last sync is missing or earlier
+// than floor + margin. No (valid) floor means nothing was ever pruned: never
+// stale.
+function isStaleForFloor(lastSyncedAt, floor){
+  var fm=_syncMs(floor);
+  if(isNaN(fm)) return false;
+  var lm=_syncMs(lastSyncedAt);
+  if(isNaN(lm)) return true;
+  return lm < fm + TOMBSTONE_STALE_MARGIN_MS;
+}
+
+// Split localArr into items the cloud also has (kept, to merge normally) and
+// items only local has. Local-only items already tombstoned are deleted, so
+// they are dropped, not parked.
+function _splitLocalOnly(localArr, cloudArr, tomb){
+  var inCloud = Object.create(null), keep = [], only = [];
+  (Array.isArray(cloudArr)?cloudArr:[]).forEach(function(it){ if(it&&it.id!=null) inCloud[it.id]=true; });
+  (Array.isArray(localArr)?localArr:[]).forEach(function(it){
+    if(!it || it.id==null) return;
+    if(inCloud[it.id]) keep.push(it);
+    else if(!tomb[it.id]) only.push(it);
+  });
+  return { keep: keep, only: only };
+}
+
 // Reconcile a local state snapshot against a cloud snapshot. Returns ONLY the
 // fields it owns (the synced arrays + both merged tombstone maps) for the
 // caller to Object.assign onto state. Pure — never mutates its inputs.
-function reconcileSync(local, cloud){
+//
+// opts (optional): { lastSyncedAt } — server time (ms or ISO) of this device's
+// last successful cloud merge. Without opts the result is exactly the pre-floor
+// behaviour (no stale check, no _parked). WITH opts the result always carries
+// _parked (an array, often empty) of { kind, item[, projectId] } — the caller
+// MUST remove it before assigning onto state, or it would be saved in the blob.
+function reconcileSync(local, cloud, opts){
   local = local || {}; cloud = cloud || {};
   var tomb = mergeTombstones(local._tombstones, cloud._tombstones);
+  var floor = mergeTombstoneFloor(local._tombstoneFloor, cloud._tombstoneFloor);
+  var stale = !!opts && isStaleForFloor(opts.lastSyncedAt, floor);
+  var parked = [];
+  if(stale){
+    // Rebuild `local` with every local-only item moved to `parked`. A shallow
+    // copy, so the caller's object is never touched.
+    var l2 = Object.assign({}, local);
+    SYNC_ACTIVE_ARRAYS.forEach(function(k){
+      var s = _splitLocalOnly(local[k], cloud[k], tomb);
+      s.only.forEach(function(it){ parked.push({ kind:k, item:it }); });
+      l2[k] = s.keep;
+    });
+    var cloudProj = Object.create(null);
+    (Array.isArray(cloud.projects)?cloud.projects:[]).forEach(function(p){ if(p&&p.id!=null) cloudProj[p.id]=p; });
+    var sp = _splitLocalOnly(local.projects, cloud.projects, tomb);
+    sp.only.forEach(function(p){ parked.push({ kind:'projects', item:p }); });
+    l2.projects = sp.keep.map(function(p){
+      var ss = _splitLocalOnly(p.subtasks, cloudProj[p.id].subtasks, tomb);
+      ss.only.forEach(function(s){ parked.push({ kind:'subtasks', projectId:p.id, item:s }); });
+      return Object.assign({}, p, { subtasks: ss.keep });
+    });
+    local = l2;
+  }
   // Removals of ARCHIVE records live in their own grow-only map. They can't
   // share _tombstones: an archive record's id is the same id the live item
   // had, which _tombstones already holds from the original completion, so a
@@ -181,6 +269,10 @@ function reconcileSync(local, cloud){
       out[k] = _dropTombstoned(mergeById(local[k], cloud[k]), archiveTomb);
     }
   });
+  // Only when one exists: an absent floor must not add a key (callers
+  // Object.assign this result onto state).
+  if(floor!==undefined) out._tombstoneFloor = floor;
+  if(opts) out._parked = parked;
   return out;
 }
 
@@ -210,5 +302,6 @@ function reconcileLifetimeCounter(inMemory, loadedValue, arrayFloor){
 // there; under Node's CommonJS loader it exposes the pure functions for
 // test/sync-merge.test.mjs.
 if(typeof module!=='undefined' && module.exports){
-  module.exports = { _syncItemTime, mergeById, mergeTombstones, _dropTombstoned, mergeProjects, reconcileSync, reconcileLifetimeCounter, mergeDeviceHeartbeats, DEVICE_HEARTBEAT_MAX, SYNC_ACTIVE_ARRAYS, SYNC_UNION_ARRAYS };
+  module.exports = { _syncItemTime, mergeById, mergeTombstones, _dropTombstoned, mergeProjects, reconcileSync, reconcileLifetimeCounter, mergeDeviceHeartbeats, DEVICE_HEARTBEAT_MAX, SYNC_ACTIVE_ARRAYS, SYNC_UNION_ARRAYS,
+                     mergeTombstoneFloor, isStaleForFloor, SYNC_VERSION, TOMBSTONE_STALE_MARGIN_MS };
 }

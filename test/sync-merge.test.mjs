@@ -1079,3 +1079,138 @@ test('FIX (new id + tombstone): the moved item exists once, only at its new loca
     assert.ok(!merged.tasks.some(t => t.name === 'Check HSE Schedule'), 'completed copy stays completed');
   });
 }
+
+// ── Stale-device rule (docs/plans/tombstone-pruning.md, Phase 1, step 1) ────
+// Once tombstones are pruned after 90 days, a device that was offline longer
+// than that still holds items whose deletion it never heard of. The synced
+// _tombstoneFloor + this device's lastSyncedAt mark it STALE, and its
+// local-only items are returned in _parked instead of rejoining the arrays.
+{
+  const SM = require('../public/sync-merge.js');
+  const { isStaleForFloor, mergeTombstoneFloor, TOMBSTONE_STALE_MARGIN_MS } = SM;
+  const DAY = 24*60*60*1000;
+  const BASE = Date.parse('2026-01-01T00:00:00.000Z');
+  const day = n => new Date(BASE + n*DAY).toISOString();
+  const tk = (id, extra={}) => Object.assign({ id, name: id }, extra);
+
+  test('stale rule 1: without opts the result is unchanged (no _parked, no floor key)', () => {
+    const local = { tasks: [tk('A'), tk('LOCALONLY')], _tombstones: {} };
+    const cloud = { tasks: [tk('A')], _tombstones: {} };
+    const out = reconcileSync(local, cloud);
+    assert.deepEqual(out.tasks.map(t => t.id), ['A','LOCALONLY']);
+    assert.ok(!('_parked' in out));
+    assert.ok(!('_tombstoneFloor' in out));
+    // A floor in the cloud but no opts: old callers keep today's behaviour,
+    // and the floor is carried forward, never lost.
+    const out2 = reconcileSync(local, Object.assign({}, cloud, { _tombstoneFloor: day(5) }));
+    assert.deepEqual(out2.tasks.map(t => t.id), ['A','LOCALONLY']);
+    assert.equal(out2._tombstoneFloor, day(5));
+    assert.ok(!('_parked' in out2));
+  });
+
+  test('stale rule 2: no floor means never stale, whatever the last-sync time', () => {
+    const local = { tasks: [tk('A'), tk('NEW')] };
+    const cloud = { tasks: [tk('A')] };
+    for (const last of [undefined, 0, Date.parse(day(0)), day(-400)]) {
+      const out = reconcileSync(local, cloud, { lastSyncedAt: last });
+      assert.deepEqual(out.tasks.map(t => t.id), ['A','NEW']);
+      assert.deepEqual(out._parked, []);
+    }
+  });
+
+  test('stale rule 3: device offline past the window does not resurrect X (the plan\'s failure case)', () => {
+    // Day 0: iPad syncs, goes offline holding X. Day 5: X deleted on the Mac.
+    // Day 95: tombstone pruned, floor = day 5. Day 100: iPad returns.
+    const ipad = { tasks: [tk('KEEP'), tk('X')], _tombstones: {} };
+    const ipadBefore = JSON.stringify(ipad);
+    const cloud = { tasks: [tk('KEEP')], _tombstones: {}, _tombstoneFloor: day(5) };
+    const out = reconcileSync(ipad, cloud, { lastSyncedAt: Date.parse(day(0)) });
+    assert.deepEqual(out.tasks.map(t => t.id), ['KEEP'], 'X stays deleted');
+    assert.deepEqual(out._parked.map(p => [p.kind, p.item.id]), [['tasks','X']]);
+    assert.equal(out._tombstoneFloor, day(5));
+    assert.equal(JSON.stringify(ipad), ipadBefore, 'inputs are never mutated');
+    // The iPad saves the reconciled copy; the Mac merges it. Still no X.
+    const ipadAfter = Object.assign({}, ipad, out);
+    delete ipadAfter._parked;
+    const mac = reconcileSync(cloud, ipadAfter);
+    assert.ok(!mac.tasks.some(t => t.id === 'X'));
+  });
+
+  test('stale rule 4: an item typed offline on the stale device is set aside, not lost', () => {
+    const ipad = { tasks: [tk('KEEP'), tk('X'), tk('Y', { created: day(98) })], notes: [{ id: 'N1', text: 'offline note' }] };
+    const cloud = { tasks: [tk('KEEP')], notes: [], _tombstoneFloor: day(5) };
+    const out = reconcileSync(ipad, cloud, { lastSyncedAt: day(0) });
+    assert.deepEqual(out.tasks.map(t => t.id), ['KEEP']);
+    const parked = out._parked.map(p => p.kind + ':' + p.item.id).sort();
+    assert.deepEqual(parked, ['notes:N1','tasks:X','tasks:Y']);
+    assert.equal(out._parked.find(p => p.item.id === 'Y').item.created, day(98), 'whole item is kept for restore');
+  });
+
+  test('stale rule 5: items in both copies still merge normally on a stale device (newest edit wins)', () => {
+    const ipad = { tasks: [tk('A', { name: 'offline edit', updatedAt: day(99) })] };
+    const cloud = { tasks: [tk('A', { name: 'old', updatedAt: day(2) }), tk('B')], _tombstoneFloor: day(5) };
+    const out = reconcileSync(ipad, cloud, { lastSyncedAt: day(0) });
+    assert.deepEqual(out.tasks.map(t => [t.id, t.name]), [['A','offline edit'],['B','B']]);
+    assert.deepEqual(out._parked, []);
+  });
+
+  test('stale rule 6: last sync within the 7-day margin after the floor is still stale', () => {
+    assert.equal(TOMBSTONE_STALE_MARGIN_MS, 7*DAY);
+    assert.equal(isStaleForFloor(day(10), day(5)), true);
+    assert.equal(isStaleForFloor(Date.parse(day(5)) + 7*DAY - 1, day(5)), true);
+    const out = reconcileSync({ tasks: [tk('X')] }, { tasks: [], _tombstoneFloor: day(5) }, { lastSyncedAt: day(10) });
+    assert.deepEqual(out.tasks, []);
+    assert.deepEqual(out._parked.map(p => p.item.id), ['X']);
+  });
+
+  test('stale rule 7: last sync more than 7 days after the floor is not stale, local-only items kept', () => {
+    assert.equal(isStaleForFloor(Date.parse(day(5)) + 7*DAY, day(5)), false);
+    assert.equal(isStaleForFloor(day(13), day(5)), false);
+    const out = reconcileSync({ tasks: [tk('A'), tk('NEW')] }, { tasks: [tk('A')], _tombstoneFloor: day(5) }, { lastSyncedAt: day(13) });
+    assert.deepEqual(out.tasks.map(t => t.id), ['A','NEW']);
+    assert.deepEqual(out._parked, []);
+  });
+
+  test('stale rule 8: a missing last-sync time with a floor present is stale', () => {
+    assert.equal(isStaleForFloor(undefined, day(5)), true);
+    assert.equal(isStaleForFloor(null, day(5)), true);
+    assert.equal(isStaleForFloor('not a date', day(5)), true);
+    const out = reconcileSync({ reminders: [{ id: 'R' }] }, { reminders: [], _tombstoneFloor: day(5) }, {});
+    assert.deepEqual(out.reminders, []);
+    assert.deepEqual(out._parked.map(p => [p.kind, p.item.id]), [['reminders','R']]);
+  });
+
+  test('stale rule 9: a subtask deleted elsewhere, inside a project both copies have, is set aside', () => {
+    const ipad = { projects: [{ id: 'P', name: 'Proj', subtasks: [{ id: 's1' }, { id: 's2' }, { id: 'sGone' }] }] };
+    const cloud = { projects: [{ id: 'P', name: 'Proj', subtasks: [{ id: 's1' }, { id: 's2' }] }], _tombstoneFloor: day(5) };
+    const out = reconcileSync(ipad, cloud, { lastSyncedAt: day(0) });
+    assert.deepEqual(out.projects[0].subtasks.map(s => s.id), ['s1','s2']);
+    assert.deepEqual(out._parked, [{ kind: 'subtasks', projectId: 'P', item: { id: 'sGone' } }]);
+    assert.equal(ipad.projects[0].subtasks.length, 3, 'input project not mutated');
+  });
+
+  test('stale rule 10: a whole project only on the stale device is set aside with its subtasks', () => {
+    const ipad = { projects: [{ id: 'P', subtasks: [] }, { id: 'OLDP', subtasks: [{ id: 'o1' }, { id: 'o2' }] }] };
+    const cloud = { projects: [{ id: 'P', subtasks: [] }], _tombstoneFloor: day(5) };
+    const out = reconcileSync(ipad, cloud, { lastSyncedAt: day(0) });
+    assert.deepEqual(out.projects.map(p => p.id), ['P']);
+    assert.equal(out._parked.length, 1);
+    assert.equal(out._parked[0].kind, 'projects');
+    assert.deepEqual(out._parked[0].item.subtasks.map(s => s.id), ['o1','o2']);
+    // A local-only item that is tombstoned is a deletion, not a park.
+    const out2 = reconcileSync(Object.assign({}, ipad, { _tombstones: { OLDP: day(90) } }), cloud, { lastSyncedAt: day(0) });
+    assert.deepEqual(out2._parked, []);
+  });
+
+  test('stale rule 11: the floor merge keeps the later value and a missing one never erases it', () => {
+    assert.equal(mergeTombstoneFloor(day(5), day(9)), day(9));
+    assert.equal(mergeTombstoneFloor(day(9), day(5)), day(9));
+    assert.equal(mergeTombstoneFloor(undefined, day(5)), day(5));
+    assert.equal(mergeTombstoneFloor(day(5), undefined), day(5));
+    assert.equal(mergeTombstoneFloor(day(5), 'garbage'), day(5));
+    assert.equal(mergeTombstoneFloor(undefined, undefined), undefined);
+    assert.equal(reconcileSync({ _tombstoneFloor: day(9) }, { _tombstoneFloor: day(5) })._tombstoneFloor, day(9));
+    assert.equal(reconcileSync({}, { _tombstoneFloor: day(5) })._tombstoneFloor, day(5));
+    assert.equal(reconcileSync({ _tombstoneFloor: day(5) }, {})._tombstoneFloor, day(5));
+  });
+}
