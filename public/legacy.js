@@ -1414,14 +1414,53 @@ function _deviceLabel(){
         :/Safari\//.test(ua)?'Safari':'browser';
   return os+' \u00b7 '+br;
 }
+// ── Stale-device rule wiring (docs/plans/tombstone-pruning.md, step 2) ─────
+// _lastSyncGet/_lastSyncNote keep THIS device's last successful cloud merge
+// time (server time, ms) in localStorage -- per device, never synced.
+// _syncResultApply pulls the set-aside list (_parked) out of a reconcileSync
+// result BEFORE it is assigned onto state (it must never reach the saved blob),
+// appends it to localStorage for the review list (step 3), and toasts once.
+function _lastSyncGet(uid){
+  try{var v=Number(localStorage.getItem('prodDash_lastSync_'+uid));return isFinite(v)&&v>0?v:undefined;}catch(e){return undefined;}
+}
+function _lastSyncNote(uid,doc){
+  try{
+    // Only a doc that really came from the server counts: not a cache read,
+    // and not our own write still waiting to be acknowledged.
+    if(!doc||!doc.metadata||doc.metadata.fromCache||doc.metadata.hasPendingWrites)return;
+    var u=doc.data().updated;
+    var ms=u&&typeof u.toMillis==='function'?u.toMillis():NaN;
+    if(!isFinite(ms)||ms<=0)return;
+    var prev=_lastSyncGet(uid);
+    if(prev===undefined||ms>prev)localStorage.setItem('prodDash_lastSync_'+uid,String(ms));
+  }catch(e){}
+}
+function _syncResultApply(res,uid){
+  var parked=res&&res._parked;
+  if(res)delete res._parked;
+  if(parked&&parked.length){
+    try{
+      var key='prodDash_parked_'+uid,list=[];
+      try{list=JSON.parse(localStorage.getItem(key)||'[]');}catch(e){list=[];}
+      if(!Array.isArray(list))list=[];
+      localStorage.setItem(key,JSON.stringify(list.concat(parked.map(function(p){return Object.assign({parkedAt:new Date().toISOString()},p);}))));
+    }catch(e){}
+    if(typeof toast==='function')toast(parked.length+' item'+(parked.length===1?'':'s')+' from this device were set aside (deleted elsewhere while it was offline). Review them in Your data.');
+  }
+  return res;
+}
 function _touchDeviceHeartbeat(){
   try{
     if(!currentUser)return;                      // local-only mode has no fleet to report
     if(!state._devices)state._devices={};
     var id=_deviceId(),now=Date.now();
     var cur=state._devices[id];
-    if(cur&&cur.t&&(now-cur.t)<DEVICE_HEARTBEAT_MIN_GAP&&cur.n===_deviceLabel())return;
-    state._devices[id]={n:_deviceLabel(),t:now};
+    var sv=(typeof SYNC_VERSION!=='undefined')?SYNC_VERSION:undefined;
+    if(cur&&cur.t&&(now-cur.t)<DEVICE_HEARTBEAT_MIN_GAP&&cur.n===_deviceLabel()&&cur.sv===sv)return;
+    // sv = the sync-merge.js version this build runs. Pruning (Phase 2,
+    // docs/plans/tombstone-pruning.md) is allowed only when EVERY device
+    // here reports a new enough sv, so an old build blocks it.
+    state._devices[id]={n:_deviceLabel(),t:now,sv:sv};
     // Prune with the SAME rule the merge uses, so what this device persists
     // is already in canonical shape.
     if(typeof mergeDeviceHeartbeats==='function')state._devices=mergeDeviceHeartbeats(state._devices,{});
@@ -1863,7 +1902,8 @@ async function load(){
           // id (so concurrent adds both survive) and drops any id in the merged
           // tombstone map. See public/sync-merge.js.
           if(typeof reconcileSync==='function'){
-            Object.assign(merged,reconcileSync(state,cloud));
+            Object.assign(merged,_syncResultApply(reconcileSync(state,cloud,{lastSyncedAt:_lastSyncGet(uid)}),uid));
+            _lastSyncNote(uid,doc);
           }
           // journal/moodLog aren't id-tombstoned here (encrypted / own-doc);
           // keep the longer copy so a partial cloud doc can't wipe them.
@@ -2074,7 +2114,8 @@ function startRealtimeSync(){
       // wholesale with cloud's; this restores the correctly reconciled arrays +
       // merged tombstone map. See public/sync-merge.js.
       if(typeof reconcileSync==='function'){
-        Object.assign(state,reconcileSync(_reconLocal,cloud));
+        Object.assign(state,_syncResultApply(reconcileSync(_reconLocal,cloud,{lastSyncedAt:_lastSyncGet(currentUser.uid)}),currentUser.uid));
+        _lastSyncNote(currentUser.uid,doc);
       }
       // E-1: keep the newest stamp -- local unsaved edits may be newer than
       // the cloud doc this snapshot delivered.
