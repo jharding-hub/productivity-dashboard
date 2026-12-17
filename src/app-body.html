@@ -572,6 +572,12 @@
     <div class="yd-section-head">What&rsquo;s in your account</div>
     <div class="yd-counts" id="ydCounts"></div>
 
+    <div id="ydParkedWrap" style="display:none;">
+      <div class="yd-section-head">Set aside on this device</div>
+      <p style="margin:0 0 8px;color:var(--text-dim);">These were on this device but had probably been deleted on another device while this one was offline. Nothing was lost &mdash; restore what you still want, discard the rest.</p>
+      <div id="ydParkedList"></div>
+    </div>
+
     <div class="yd-section-head">Your copy</div>
     <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:4px;">
       <button class="btn btn-sm" onclick="exportMyData()">&#11015; Export everything (JSON)</button>

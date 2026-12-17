@@ -874,6 +874,80 @@ function _renderYourData(){
       _ydCount(state.remindersArchiveLifetime||0,'reminders archived, lifetime');
   }
   _renderYourDataSweepLine();
+  _renderParkedList();
+}
+// ── Set-aside items (docs/plans/tombstone-pruning.md, step 3) ───────────────
+// A device that was offline longer than the tombstone window sets aside items
+// only it had (see reconcileSync's stale rule, _syncResultApply). They wait in
+// localStorage as { kind, item, projectId?, parkedAt }. Restore re-adds an item
+// under a NEW id -- never the old one, because a stale copy of the old id would
+// be dropped or duplicated by the merge (see "Sync invariants" in CLAUDE.md).
+var _PARKED_LABELS={tasks:'Task',reminders:'Reminder',notes:'Note',thoughts:'Thought',tlBlocks:'Time block',projects:'Project',subtasks:'Subtask'};
+function _parkedKey(){return 'prodDash_parked_'+(currentUser?currentUser.uid:'local');}
+function _parkedLoad(){
+  try{var l=JSON.parse(localStorage.getItem(_parkedKey())||'[]');return Array.isArray(l)?l:[];}catch(e){return [];}
+}
+function _parkedStore(list){
+  try{if(list.length)localStorage.setItem(_parkedKey(),JSON.stringify(list));else localStorage.removeItem(_parkedKey());}catch(e){}
+}
+function _parkedNewId(oldId){
+  var m=/^[A-Za-z_]+/.exec(String(oldId));
+  return (m?m[0]:'p')+'r'+Date.now()+Math.random().toString(36).slice(2,6);
+}
+function _renderParkedList(){
+  var wrap=document.getElementById('ydParkedWrap'),box=document.getElementById('ydParkedList');
+  if(!wrap||!box)return;
+  var list=_parkedLoad();
+  wrap.style.display=list.length?'':'none';
+  if(!list.length){box.innerHTML='';return;}
+  box.innerHTML=list.map(function(p,i){
+    var it=(p&&p.item)||{};
+    var name=it.name||it.text||it.title||'(untitled)';
+    var orphan=p.kind==='subtasks'&&!(state.projects||[]).some(function(x){return x.id===p.projectId;});
+    var when=p.parkedAt?_relTimeAgo(Date.parse(p.parkedAt)):'';
+    return '<div class="yd-row" style="align-items:center;gap:8px;">'+
+      '<span class="yd-row-label" style="flex:1;min-width:0;overflow-wrap:anywhere;">'+esc(name)+
+        '<br><span style="color:var(--text-faint);font-size:11px;">'+esc(_PARKED_LABELS[p.kind]||p.kind||'Item')+(when?' · set aside '+esc(when):'')+(orphan?' · its project is gone':'')+'</span></span>'+
+      '<button class="btn btn-sm" onclick="_parkedRestore('+i+')"'+(orphan?' disabled title="Its project no longer exists"':'')+'>Restore</button>'+
+      '<button class="btn btn-sm" onclick="_parkedDiscard('+i+')">Discard</button></div>';
+  }).join('');
+}
+function _parkedRestore(i){
+  var list=_parkedLoad(),p=list[i];
+  if(!p||!p.item)return;
+  var it=JSON.parse(JSON.stringify(p.item));
+  it.id=_parkedNewId(it.id);
+  it.updatedAt=new Date().toISOString();
+  if(p.kind==='subtasks'){
+    var pr=(state.projects||[]).find(function(x){return x.id===p.projectId;});
+    if(!pr){toast('Its project no longer exists, so this can only be discarded');return;}
+    if(!Array.isArray(pr.subtasks))pr.subtasks=[];
+    pr.subtasks.push(it);
+  }else if(p.kind==='projects'){
+    it.subtasks=(it.subtasks||[]).map(function(s){var c=Object.assign({},s);c.id=_parkedNewId(s.id);return c;});
+    if(!Array.isArray(state.projects))state.projects=[];
+    state.projects.push(it);
+  }else if(_PARKED_LABELS[p.kind]){
+    if(!Array.isArray(state[p.kind]))state[p.kind]=[];
+    state[p.kind].push(it);
+  }else return;
+  list.splice(i,1);
+  _parkedStore(list);
+  save();
+  ['renderProjects','renderTaskList','renderTodayView','renderNotes','renderReminders','renderThoughts','renderTimeline'].forEach(function(fn){
+    try{if(typeof window[fn]==='function')window[fn]();}catch(e){}
+  });
+  _renderParkedList();
+  toast('Restored');
+}
+function _parkedDiscard(i){
+  _confirm('Discard this item for good? It was already deleted on another device.',function(){
+    var list=_parkedLoad();
+    if(!list[i])return;
+    list.splice(i,1);
+    _parkedStore(list);
+    _renderParkedList();
+  },{confirmText:'Discard'});
 }
 // Async fill: one read of the journalBackup doc, only while the page is open.
 async function _ydFillJournalSnapshotRow(){
