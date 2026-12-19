@@ -156,7 +156,7 @@ function mergeDeviceHeartbeats(a, b){
 }
 
 // ── Stale-device rule (docs/plans/tombstone-pruning.md, Phase 1) ─────────
-// Tombstones will be pruned after 90 days (Phase 2, not built yet). Once one
+// Tombstones are pruned after 90 days (Phase 2, below). Once one
 // is gone, the merge can no longer tell "deleted elsewhere" from "added here
 // and not uploaded yet": a device that was offline past the window would union
 // a long-deleted item straight back for everyone.
@@ -214,15 +214,65 @@ function _splitLocalOnly(localArr, cloudArr, tomb){
   return { keep: keep, only: only };
 }
 
+// ── Tombstone pruning (docs/plans/tombstone-pruning.md, Phase 2, step 5) ──
+// Tombstones older than TOMBSTONE_MAX_AGE_MS are dropped from the MERGED map,
+// so neither copy can union them back, and _tombstoneFloor is raised to the
+// cutoff so a device that slept through the window is caught by the stale rule
+// above. The cutoff comes from server time (opts.serverNow), never the device
+// clock: without serverNow nothing is pruned.
+//
+// GATE. A build older than SYNC_VERSION 2 has no stale rule, so a pruned doc
+// is unsafe for it. Pruning runs only when every device in the merged _devices
+// map reports sv >= SYNC_VERSION -- except an entry with NO sv that has been
+// idle for more than DEVICE_IGNORE_STALE_DAYS, which is treated as a dead
+// install and ignored (Joe's decision, 2026-12-19: the old entries on his
+// account cannot be updated). An old build still in use keeps blocking. The
+// accepted residual risk: an ignored old build that returns after more than 90
+// days offline would bring deleted items back.
+var TOMBSTONE_MAX_AGE_MS = 90*24*60*60*1000;
+var DEVICE_IGNORE_STALE_DAYS = 14;
+
+function pruneAllowed(devices, serverNow){
+  var now=_syncMs(serverNow);
+  if(isNaN(now) || !devices) return false;
+  var ids=Object.keys(devices);
+  if(!ids.length) return false;   // no evidence about the fleet: don't prune
+  var idleMs=DEVICE_IGNORE_STALE_DAYS*24*60*60*1000;
+  for(var i=0;i<ids.length;i++){
+    var d=devices[ids[i]];
+    if(!d) continue;
+    if(typeof d.sv==='number' && d.sv>=SYNC_VERSION) continue;
+    if(d.sv==null && now-(d.t||0) > idleMs) continue;   // dead old install
+    return false;
+  }
+  return true;
+}
+
+// Drop tombstones whose time is strictly before cutoffMs. Anything newer, in
+// the future, or unreadable is kept: an extra tombstone is always safe.
+function pruneTombstones(tomb, cutoffMs){
+  var out=Object.create(null), pruned=0, k;
+  tomb=tomb||{};
+  for(k in tomb){
+    if(!Object.prototype.hasOwnProperty.call(tomb,k)) continue;
+    var ms=_syncMs(tomb[k]);
+    if(!isNaN(ms) && ms<cutoffMs){ pruned++; continue; }
+    out[k]=tomb[k];
+  }
+  return { tomb: out, pruned: pruned };
+}
+
 // Reconcile a local state snapshot against a cloud snapshot. Returns ONLY the
 // fields it owns (the synced arrays + both merged tombstone maps) for the
 // caller to Object.assign onto state. Pure — never mutates its inputs.
 //
-// opts (optional): { lastSyncedAt } — server time (ms or ISO) of this device's
-// last successful cloud merge. Without opts the result is exactly the pre-floor
-// behaviour (no stale check, no _parked). WITH opts the result always carries
-// _parked (an array, often empty) of { kind, item[, projectId] } — the caller
-// MUST remove it before assigning onto state, or it would be saved in the blob.
+// opts (optional): { lastSyncedAt, serverNow } — lastSyncedAt is the server
+// time (ms or ISO) of this device's last successful cloud merge; serverNow is
+// the server time of the cloud copy being merged (enables pruning). Without
+// opts the result is exactly the pre-floor behaviour (no stale check, no
+// prune, no _parked). WITH opts the result always carries _parked (an array,
+// often empty) of { kind, item[, projectId] } — the caller MUST remove it
+// before assigning onto state, or it would be saved in the blob.
 function reconcileSync(local, cloud, opts){
   local = local || {}; cloud = cloud || {};
   var tomb = mergeTombstones(local._tombstones, cloud._tombstones);
@@ -269,6 +319,17 @@ function reconcileSync(local, cloud, opts){
       out[k] = _dropTombstoned(mergeById(local[k], cloud[k]), archiveTomb);
     }
   });
+  // Prune LAST: the arrays above were filtered with the full map, so an item
+  // whose tombstone is past the window is still removed in the same merge
+  // that forgets the tombstone.
+  if(opts && opts.serverNow!=null && pruneAllowed(out._devices, opts.serverNow)){
+    var cutoff=_syncMs(opts.serverNow)-TOMBSTONE_MAX_AGE_MS;
+    var pr=pruneTombstones(tomb, cutoff);
+    if(pr.pruned){
+      out._tombstones=pr.tomb;
+      floor=mergeTombstoneFloor(floor, new Date(cutoff).toISOString());
+    }
+  }
   // Only when one exists: an absent floor must not add a key (callers
   // Object.assign this result onto state).
   if(floor!==undefined) out._tombstoneFloor = floor;
@@ -303,5 +364,6 @@ function reconcileLifetimeCounter(inMemory, loadedValue, arrayFloor){
 // test/sync-merge.test.mjs.
 if(typeof module!=='undefined' && module.exports){
   module.exports = { _syncItemTime, mergeById, mergeTombstones, _dropTombstoned, mergeProjects, reconcileSync, reconcileLifetimeCounter, mergeDeviceHeartbeats, DEVICE_HEARTBEAT_MAX, SYNC_ACTIVE_ARRAYS, SYNC_UNION_ARRAYS,
-                     mergeTombstoneFloor, isStaleForFloor, SYNC_VERSION, TOMBSTONE_STALE_MARGIN_MS };
+                     mergeTombstoneFloor, isStaleForFloor, SYNC_VERSION, TOMBSTONE_STALE_MARGIN_MS,
+                     pruneAllowed, pruneTombstones, TOMBSTONE_MAX_AGE_MS, DEVICE_IGNORE_STALE_DAYS };
 }

@@ -1214,3 +1214,116 @@ test('FIX (new id + tombstone): the moved item exists once, only at its new loca
     assert.equal(reconcileSync({ _tombstoneFloor: day(5) }, {})._tombstoneFloor, day(5));
   });
 }
+
+// ── Tombstone pruning + device gate (docs/plans/tombstone-pruning.md, step 5) ─
+// Tombstones older than 90 days (by SERVER time) are dropped from the merged
+// map and _tombstoneFloor is raised to the cutoff — but only when every device
+// runs sv >= 2, or is an sv-less install idle for more than 14 days.
+{
+  const SM = require('../public/sync-merge.js');
+  const { pruneAllowed, pruneTombstones, TOMBSTONE_MAX_AGE_MS, DEVICE_IGNORE_STALE_DAYS } = SM;
+  const DAY = 24*60*60*1000;
+  const BASE = Date.parse('2026-01-01T00:00:00.000Z');
+  const ms = n => BASE + n*DAY;
+  const day = n => new Date(ms(n)).toISOString();
+  const tk = id => ({ id, name: id });
+  const newFleet = n => ({ dMac: { n: 'Mac · Chrome', t: ms(n), sv: 2 } });
+
+  test('prune 1: without serverNow nothing is pruned', () => {
+    const doc = { tasks: [], _tombstones: { OLD: day(0) }, _devices: newFleet(200) };
+    assert.ok(reconcileSync(doc, doc)._tombstones.OLD);
+    const out = reconcileSync(doc, doc, { lastSyncedAt: ms(200) });
+    assert.ok(out._tombstones.OLD);
+    assert.ok(!('_tombstoneFloor' in out));
+  });
+
+  test('prune 2: a device without sv seen 3 days ago blocks pruning', () => {
+    const devices = Object.assign(newFleet(100), { dWin: { n: 'Windows · Chrome', t: ms(97) } });
+    const doc = { _tombstones: { OLD: day(0) }, _devices: devices };
+    const out = reconcileSync(doc, doc, { lastSyncedAt: ms(100), serverNow: ms(100) });
+    assert.ok(out._tombstones.OLD, 'old build still in use: tombstone kept');
+    assert.ok(!('_tombstoneFloor' in out));
+  });
+
+  test('prune 3: all devices on sv 2 — 91-day-old dropped, 89-day-old kept, floor = cutoff', () => {
+    assert.equal(TOMBSTONE_MAX_AGE_MS, 90*DAY);
+    const doc = { _tombstones: { OLD91: day(9), NEW89: day(11) }, _devices: newFleet(100) };
+    const out = reconcileSync(doc, doc, { lastSyncedAt: ms(100), serverNow: ms(100) });
+    assert.deepEqual(Object.keys(out._tombstones), ['NEW89']);
+    assert.equal(out._tombstoneFloor, day(10));
+  });
+
+  test('prune 4: an old tombstone held only by the local copy does not come back', () => {
+    const local = { _tombstones: { OLD: day(0), KEEP: day(95) }, _devices: newFleet(100) };
+    const cloud = { _tombstones: { KEEP: day(95) }, _devices: newFleet(100) };
+    const out = reconcileSync(local, cloud, { lastSyncedAt: ms(99), serverNow: ms(100) });
+    assert.deepEqual(Object.keys(out._tombstones), ['KEEP']);
+  });
+
+  test('prune 5: delete on A day 5, prune day 96, stale B returns day 100 — X stays gone', () => {
+    const fleet = { dA: { n: 'Mac · Chrome', t: ms(96), sv: 2 }, dB: { n: 'iPad app', t: ms(0), sv: 2 } };
+    // Day 5: A deletes X. Day 96: A merges against its own cloud copy and prunes.
+    const A = { tasks: [tk('KEEP')], _tombstones: { X: day(5) }, _devices: fleet };
+    const pruned = reconcileSync(A, A, { lastSyncedAt: ms(95), serverNow: ms(96) });
+    assert.ok(!pruned._tombstones.X, 'tombstone for X is gone');
+    assert.equal(pruned._tombstoneFloor, day(6));
+    const cloud96 = Object.assign({}, A, pruned); delete cloud96._parked;
+    // Day 100: B, last synced day 0, still holds X.
+    const B = { tasks: [tk('KEEP'), tk('X')], _tombstones: {}, _devices: { dB: fleet.dB } };
+    // Without the stale rule this is the resurrection the plan describes:
+    assert.ok(reconcileSync(B, cloud96).tasks.some(t => t.id === 'X'), 'proves the bug without opts');
+    const out = reconcileSync(B, cloud96, { lastSyncedAt: ms(0), serverNow: ms(100) });
+    assert.deepEqual(out.tasks.map(t => t.id), ['KEEP']);
+    assert.deepEqual(out._parked.map(p => [p.kind, p.item.id]), [['tasks','X']]);
+    // A merges B's write: still no X.
+    const bWrite = Object.assign({}, B, out); delete bWrite._parked;
+    assert.ok(!reconcileSync(cloud96, bWrite, { lastSyncedAt: ms(100), serverNow: ms(101) }).tasks.some(t => t.id === 'X'));
+  });
+
+  test('prune 6: the pruned result round-trips unchanged through an up-to-date device', () => {
+    const doc = { tasks: [tk('A'), tk('B')], _tombstones: { OLD: day(0), C: day(95) }, _devices: newFleet(100) };
+    const first = reconcileSync(doc, doc, { lastSyncedAt: ms(100), serverNow: ms(100) });
+    const cloud = Object.assign({}, doc, first); delete cloud._parked;
+    const second = reconcileSync(cloud, cloud, { lastSyncedAt: ms(100), serverNow: ms(100) });
+    assert.deepEqual(second.tasks, first.tasks);
+    assert.deepEqual(second._tombstones, first._tombstones);
+    assert.equal(second._tombstoneFloor, first._tombstoneFloor);
+    assert.deepEqual(second._parked, []);
+  });
+
+  test('prune 7: a tombstone dated in the future (or unreadable) is kept', () => {
+    const r = pruneTombstones({ FUT: day(500), BAD: 'not a date', OLD: day(0) }, ms(10));
+    assert.deepEqual(Object.keys(r.tomb).sort(), ['BAD','FUT']);
+    assert.equal(r.pruned, 1);
+  });
+
+  test('gate 1: an sv-less ghost idle more than 14 days is ignored, pruning goes ahead', () => {
+    assert.equal(DEVICE_IGNORE_STALE_DAYS, 14);
+    const devices = Object.assign(newFleet(100), {
+      g1: { n: 'iPhone app', t: ms(100 - 41) }, g2: { n: 'Mac · Chrome', t: ms(100 - 15) } });
+    assert.equal(pruneAllowed(devices, ms(100)), true);
+    const doc = { _tombstones: { OLD: day(0) }, _devices: devices };
+    assert.ok(!reconcileSync(doc, doc, { lastSyncedAt: ms(100), serverNow: ms(100) })._tombstones.OLD);
+  });
+
+  test('gate 2: an sv-less entry seen within 14 days blocks', () => {
+    assert.equal(pruneAllowed(Object.assign(newFleet(100), { w: { n: 'Windows · Chrome', t: ms(97) } }), ms(100)), false);
+    assert.equal(pruneAllowed(Object.assign(newFleet(100), { w: { t: ms(86) } }), ms(100)), false, 'exactly 14 days still blocks');
+  });
+
+  test('gate 3: sv 2 never blocks however old; an empty or missing fleet blocks', () => {
+    assert.equal(pruneAllowed({ d: { t: ms(-1000), sv: 2 } }, ms(100)), true);
+    assert.equal(pruneAllowed({}, ms(100)), false);
+    assert.equal(pruneAllowed(undefined, ms(100)), false);
+    assert.equal(pruneAllowed(newFleet(100), undefined), false);
+  });
+
+  test('prune 8: an item whose tombstone is past the window is still removed in the pruning merge', () => {
+    const local = { tasks: [tk('KEEP'), tk('X')], _tombstones: {}, _devices: newFleet(100) };
+    const cloud = { tasks: [tk('KEEP')], _tombstones: { X: day(5) }, _devices: newFleet(100) };
+    const out = reconcileSync(local, cloud, { lastSyncedAt: ms(99), serverNow: ms(100) });
+    assert.deepEqual(out.tasks.map(t => t.id), ['KEEP'], 'X dropped by the full map first');
+    assert.ok(!out._tombstones.X, 'then its tombstone is pruned');
+    assert.equal(out._tombstoneFloor, day(10));
+  });
+}
