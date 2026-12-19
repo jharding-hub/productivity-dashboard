@@ -97,9 +97,26 @@ Two repos:
   un-completed tasks across the web and native builds.
 - Tested by test/sync-merge.test.mjs (`npm run test:sync`, pure node --test).
   Add a case there for any new synced array or merge rule.
-- Tombstones are grow-only for now. A scheduled Worker (Pulse) that hard-deletes
-  tombstones older than 90 days is NOT yet built — until it is, _tombstones grows
-  slowly (id + ISO ≈ 40 bytes each); the existing size telemetry still applies.
+- Tombstones are pruned after 90 days, INSIDE reconcileSync (not by a Worker —
+  devices would union the old entries straight back). Plan + reasoning:
+  docs/plans/tombstone-pruning.md. The rules:
+  - The cutoff uses SERVER time only (opts.serverNow, the dashboard doc's
+    `updated`). Never prune on the device clock; with no serverNow, nothing prunes.
+  - Pruning raises the synced `state._tombstoneFloor`. A device whose last server
+    sync is earlier than floor + 7 days is STALE: its device-only items are not
+    merged back, they go to `prodDash_parked_<uid>` and the user reviews them in
+    Your data (Restore re-adds under a NEW id, never the old one).
+  - GATE: prune only if every entry in `_devices` reports `sv >= SYNC_VERSION`,
+    except an entry with no `sv` idle more than DEVICE_IGNORE_STALE_DAYS (14).
+    Raising SYNC_VERSION blocks pruning until every device has the new build.
+  - Items are filtered with the FULL tombstone map first and the map is pruned
+    last, so an item deleted 95 days ago still goes in the merge that forgets it.
+  - `_tombstone()` stamps max(device clock, last server sync) so a slow clock
+    can't write a tombstone that is already prunable.
+  - `_archiveTombstones` is NOT pruned yet (follow-up).
+  - Any change here needs cases in test/sync-merge.test.mjs ("stale rule", "prune",
+    "gate"). The iPhone bundles its own sync-merge.js: it only gets a change via
+    centerpost-sync.command, Xcode Archive and TestFlight.
 - Dates: store instants (with a time) as UTC ISO; store calendar days as local
   YYYY-MM-DD via todayStr(). Never use `new Date('YYYY-MM-DD')` or
   `new Date().toISOString().split('T')[0]` for a local day — both introduce a

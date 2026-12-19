@@ -335,14 +335,27 @@ turned up.
 
 ---
 
-## 🟡 G-12 — Tombstones grow without bound
+## ✅ G-12 — RESOLVED IN CODE 2026-12-19 — Tombstones are pruned after 90 days
 
-**What the code does.** `state._tombstones` is grow-only. `CLAUDE.md` documents a planned Pulse
-Worker that hard-deletes tombstones older than 90 days; it is **not built**.
+**What the code does now.** `reconcileSync` (public/sync-merge.js) drops `state._tombstones` entries
+older than 90 days, measured by server time. A synced floor and a stale-device rule stop a device
+that was offline past the window from bringing a deleted item back (its device-only items are set
+aside for the user to review). Design and reasoning: `docs/plans/tombstone-pruning.md`. The Pulse
+Worker idea was dropped: devices would have put the old entries straight back.
 
-**Why it matters.** Minor for privacy (a tombstone is an id + timestamp, not content), but it means
-a record of *when you deleted things* persists indefinitely, and the retention schedule should say
-so rather than imply otherwise.
+**Retention statement to use.** A record of *when you deleted something* (an id + timestamp, no
+content) is kept for 90 days in the live copy of your data. Firestore's daily backups can still hold
+older records for up to 98 days (see G-02), so say "up to 98 days in backups", not "90 days".
+
+**Still open, so this is not fully closed.**
+- Pruning only starts once every one of the user's devices reports sync version 2, apart from old
+  entries idle more than 14 days. It is dormant until then. The iPhone app needs a TestFlight build
+  containing the 2026-12-19 changes for its own device to prune.
+- `_archiveTombstones` (history entries the user cleared) is **not** pruned yet.
+- Accepted residual risk: an old build ignored by that rule, returning after more than 90 days
+  offline, could bring a deleted item back.
+- `privacy-policy.md` has not been changed. If it lists what deletion records are kept, update it
+  with the retention statement above.
 
 ---
 
