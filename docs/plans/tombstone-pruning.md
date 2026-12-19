@@ -303,6 +303,20 @@ Model: Opus. Effort: high.
   the merged `_devices` has `sv >= 2`: drop tombstones older than
   `serverNow - 90 days` and raise `_tombstoneFloor` to that cutoff.
 - Prune `_tombstones` only. `_archiveTombstones` stays as it is (follow-up).
+- **Gate amendment (Joe's decision, 2026-12-19).** On 2026-12-16 the device list
+  held 8 entries: 3 reported `sv: 2`, 5 were `old` (Windows Chrome seen the day
+  before, an iPhone app entry seen that day, and three ghosts last seen 11/8,
+  11/12 and 11/17). Joe says the `old` ones cannot be updated and are not to
+  be waited for. So the gate is: every entry in the merged `_devices` must have
+  `sv >= 2`, EXCEPT an entry with no `sv` whose last-seen time `t` is more than
+  `DEVICE_IGNORE_STALE_DAYS` (14) before `serverNow`, which is ignored. This
+  keeps a device that is still in use on an old build blocking pruning, and lets
+  dead entries stop blocking it forever. Accepted residual risk: an ignored old
+  build that comes back after more than 90 days offline has no stale rule and
+  would bring deleted items back. Add tests for: ghost older than 14 days is
+  ignored; no-`sv` entry seen 3 days ago blocks; entry with `sv: 2` never blocks.
+  With the 2026-12-16 list, pruning will begin once the Windows and iPhone `old`
+  entries have been idle 14 days (about 2026-12-30).
 
 Tests to add:
 1. No `serverNow`: nothing pruned.
