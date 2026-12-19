@@ -839,6 +839,18 @@ function _ydRow(label,value){
 function _ydCount(n,label){
   return '<div class="yd-count"><div class="yd-count-n">'+esc(String(n))+'</div><div class="yd-count-label">'+esc(label)+'</div></div>';
 }
+// "412 KB of 1024 (deletion records: 38 KB)". Measures the copy saved on this
+// device (the same text that goes to the cloud doc). Sizes by UTF-8 bytes,
+// which is what Firestore's 1 MiB limit counts.
+function _dashboardSizeText(){
+  try{
+    var raw=localStorage.getItem('prodDash_'+(currentUser?currentUser.uid:'local'));
+    if(!raw)return 'Not saved yet';
+    var kb=function(s){return Math.max(1,Math.round(new Blob([s]).size/1024));};
+    var n=Object.keys(state._tombstones||{}).length;
+    return kb(raw)+' KB of 1024 (deletion records: '+(n?kb(JSON.stringify(state._tombstones)):0)+' KB, '+n+' kept)';
+  }catch(e){return 'Could not measure';}
+}
 function _renderYourData(){
   var rows=document.getElementById('ydBackupRows');
   if(rows){
@@ -847,6 +859,7 @@ function _renderYourData(){
     html+=_ydRow('Backed up to cloud',_lastSyncedAt?_relTimeAgo(_lastSyncedAt):(currentUser?'No changes this session':'Signed out — this device only'));
     if(_lastCloudCheckAt)html+=_ydRow('Cloud copy checked',_relTimeAgo(_lastCloudCheckAt));
     html+=_bootTimingRows();
+    html+=_ydRow('Dashboard size',_dashboardSizeText());
     html+=_ydRow('Your last export',state.lastExportAt?_relTimeAgo(state.lastExportAt):'Never — a copy you hold is the best backup');
     html+='<div class="yd-row" id="ydJournalSnapRow"><span class="yd-row-label">Journal snapshots (encrypted)</span><span class="yd-row-value">'+(currentUser?'Checking…':'Sign in to keep these')+'</span></div>';
     rows.innerHTML=html;
@@ -1497,14 +1510,21 @@ function _deviceLabel(){
 function _lastSyncGet(uid){
   try{var v=Number(localStorage.getItem('prodDash_lastSync_'+uid));return isFinite(v)&&v>0?v:undefined;}catch(e){return undefined;}
 }
-function _lastSyncNote(uid,doc){
+// Server time (ms) of a dashboard doc, or undefined. Only a doc that really came
+// from the server counts: not a cache read, and not our own write still waiting
+// to be acknowledged. This is the ONLY clock pruning may use (never the device's).
+function _docServerMs(doc){
   try{
-    // Only a doc that really came from the server counts: not a cache read,
-    // and not our own write still waiting to be acknowledged.
-    if(!doc||!doc.metadata||doc.metadata.fromCache||doc.metadata.hasPendingWrites)return;
+    if(!doc||!doc.metadata||doc.metadata.fromCache||doc.metadata.hasPendingWrites)return undefined;
     var u=doc.data().updated;
     var ms=u&&typeof u.toMillis==='function'?u.toMillis():NaN;
-    if(!isFinite(ms)||ms<=0)return;
+    return isFinite(ms)&&ms>0?ms:undefined;
+  }catch(e){return undefined;}
+}
+function _lastSyncNote(uid,doc){
+  try{
+    var ms=_docServerMs(doc);
+    if(ms===undefined)return;
     var prev=_lastSyncGet(uid);
     if(prev===undefined||ms>prev)localStorage.setItem('prodDash_lastSync_'+uid,String(ms));
   }catch(e){}
@@ -1649,7 +1669,13 @@ function _renderSyncPopover(){
 function _tombstone(id){
   if(id==null)return;
   if(!state._tombstones)state._tombstones={};
-  if(!state._tombstones[id])state._tombstones[id]=new Date().toISOString();
+  // Stamp the LATER of the device clock and this device's last server sync
+  // time. A device whose clock runs months slow would otherwise write a
+  // tombstone that is already "older than 90 days" on arrival and gets pruned
+  // at once, resurrecting the item (docs/plans/tombstone-pruning.md, step 6).
+  var at=Date.now();
+  try{var ls=_lastSyncGet(currentUser?currentUser.uid:'local');if(ls&&ls>at)at=ls;}catch(e){}
+  if(!state._tombstones[id])state._tombstones[id]=new Date(at).toISOString();
 }
 // Every timeline-block removal goes through here. tlBlocks is one of
 // SYNC_ACTIVE_ARRAYS (2026-08-25), merged by id-union + tombstone-drop --
@@ -1976,7 +2002,7 @@ async function load(){
           // id (so concurrent adds both survive) and drops any id in the merged
           // tombstone map. See public/sync-merge.js.
           if(typeof reconcileSync==='function'){
-            Object.assign(merged,_syncResultApply(reconcileSync(state,cloud,{lastSyncedAt:_lastSyncGet(uid)}),uid));
+            Object.assign(merged,_syncResultApply(reconcileSync(state,cloud,{lastSyncedAt:_lastSyncGet(uid),serverNow:_docServerMs(doc)}),uid));
             _lastSyncNote(uid,doc);
           }
           // journal/moodLog aren't id-tombstoned here (encrypted / own-doc);
@@ -2188,7 +2214,7 @@ function startRealtimeSync(){
       // wholesale with cloud's; this restores the correctly reconciled arrays +
       // merged tombstone map. See public/sync-merge.js.
       if(typeof reconcileSync==='function'){
-        Object.assign(state,_syncResultApply(reconcileSync(_reconLocal,cloud,{lastSyncedAt:_lastSyncGet(currentUser.uid)}),currentUser.uid));
+        Object.assign(state,_syncResultApply(reconcileSync(_reconLocal,cloud,{lastSyncedAt:_lastSyncGet(currentUser.uid),serverNow:_docServerMs(doc)}),currentUser.uid));
         _lastSyncNote(currentUser.uid,doc);
       }
       // E-1: keep the newest stamp -- local unsaved edits may be newer than
