@@ -336,6 +336,16 @@ Model notes: "Sonnet 5.5 / medium" suits mechanical edits with a clear spec.
 - Test: the same smoke list as step 2, dev account only. Also confirm in the
   Network tab that nothing loads from www.gstatic.com on the app page. Record
   the gzip size of the Firebase chunk.
+- First-paint check (question 7, limit 300 ms):
+  1. BEFORE this step: run `npx vite preview` and sign in with your dev
+     account. In Chrome DevTools, open the Performance tab, set Network to
+     "Fast 4G", and record a reload. Note when the app first appears.
+     Repeat 3 times and use the middle number.
+  2. AFTER this step: the same, on the same Mac and network.
+  3. If AFTER is at most 300 ms later than BEFORE, the step passes.
+  4. If it is more than 300 ms later, add `<link rel="modulepreload">` for
+     the Firebase chunk and measure again.
+  5. If it is still more than 300 ms later, revert this step.
 - Phone test (question 5). Run it twice: once on the current TestFlight
   build BEFORE this step (the baseline), and once on the first TestFlight
   build that includes this step. Write down what you see each time.
@@ -411,11 +421,15 @@ the questions.
   - B1 sends the same bytes (about 150 KB raw, less after minifying) in 1
     request instead of 9.
   - C moves about 720 KB raw (gzip unknown) of Firebase from gstatic into a
-    same-origin chunk. That saves one cross-origin connection, but the chunk
-    must download before React mounts, because main.jsx imports it first.
-    Today it is downloaded in parallel with the defer scripts. Measure it in
-    step 4. If first paint gets worse, load the chunk in parallel instead
-    (`<link rel="modulepreload">`).
+    same-origin chunk. That saves one cross-origin connection.
+  - Corrected 2026-12-20: React already waits for Firebase today. The
+    browser runs `defer` scripts and the module script in page order, and
+    main.jsx comes after the three Firebase tags. Step 4 does not add a new
+    wait. What can change is where the bytes come from (our own site instead
+    of gstatic) and their size (12.x instead of 10.12).
+  - Limit (question 7): the app may appear at most **300 ms** later than
+    before Step 4. Step 4's test has the measurement and what to do if the
+    limit is missed.
 - **Service worker updates:**
   - Hashed files make the helpers (B1) and Firebase (C) change together with
     the HTML, which is stronger than today's per-file network-first.
@@ -461,7 +475,7 @@ the questions.
    not be read. Confirm on the phone with the Step 4 phone test.
 6. ANSWERED (2026-12-20): sign-in tests say "your dev account". No address
    is written into any file.
-7. Is a slower first paint acceptable in exchange for Firebase shipping in
-   the bundle, if step 4 measures one? If so, by how much?
+7. ANSWERED (2026-12-20): at most 300 ms later. See the Step 4 first-paint
+   check and the corrected note in section 6.
 8. Is Firebase modular (rewriting every `firebase.*` call in legacy.js) out
    of scope for now, as this plan assumes?
