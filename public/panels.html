@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Centerpost panels</title>
+<meta name="robots" content="noindex, nofollow">
 <script src="config.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
@@ -59,6 +60,8 @@ body{margin:0;background:var(--surface-0);color:var(--text-primary);font-family:
 .item.completed{opacity:.55}
 .item-completed-badge{display:block;font-size:11px;color:var(--ok);margin-top:2px}
 .completed-divider{font-size:11px;font-weight:500;color:var(--text-muted);margin:14px 0 8px;text-transform:uppercase;letter-spacing:.03em}
+/* Hidden until the owner check passes (Step 34c) so nothing flashes first. */
+.page{visibility:hidden}
 </style>
 </head>
 <body>
@@ -217,6 +220,7 @@ renderPanel('work');
 (async function boot(){
 await requireOwner();
 renderAllPanels();
+document.querySelector('.page').style.visibility='visible';
 })();
 </script>
 </body>

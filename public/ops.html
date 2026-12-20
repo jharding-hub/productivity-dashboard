@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>CENTERPOST // OPS</title>
+<meta name="robots" content="noindex, nofollow">
 <script src="config.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
@@ -363,6 +364,8 @@ body { background: var(--bg); color: var(--text); font-family: var(--mono); font
   .an-insights { grid-template-columns: 1fr; }
 }
 @media (max-width: 480px) { .an-summary { grid-template-columns: 1fr 1fr; } }
+/* Hidden until the sign-in gate passes (Step 34c) so the shell never flashes. */
+#app{visibility:hidden}
 </style>
 </head>
 <body>
@@ -530,6 +533,8 @@ function _opsRequireSignIn() {
       if (user && !user.isAnonymous) {
         const ov = document.getElementById('ops-signin');
         if (ov) ov.style.display = 'none';
+        const appEl = document.getElementById('app');
+        if (appEl) appEl.style.visibility = 'visible';
         resolve(user);
       } else {
         if (user && user.isAnonymous) firebase.auth().signOut().catch(() => {});

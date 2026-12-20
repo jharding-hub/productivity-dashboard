@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="kids-locked">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
@@ -13,10 +13,15 @@
 <link rel="icon" type="image/png" sizes="180x180" href="kids-icon.png">
 <link rel="manifest" href="kids-manifest.json">
 <title>Centerpost Kids</title>
-<!-- No Firebase, no config.js. Cloud sync was removed 2026-08-11 to close
-     COMPLIANCE-GAPS.md G-06 -- this page collects no children's data for us,
-     so it loads no auth or database SDK and shares nothing with the main app.
-     config.js went with it: its only use here was the Firebase config. -->
+<meta name="robots" content="noindex, nofollow">
+<!-- Firebase AUTH ONLY, for the sign-in check (Step 34c): a signed-in,
+     non-anonymous Centerpost account gets in. No database SDK, no sync, and
+     nothing about the children is sent anywhere. Cloud sync stays removed
+     (2026-08-11, COMPLIANCE-GAPS.md G-06); config.js is back only for the
+     public Firebase config the auth check needs. -->
+<script src="config.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
@@ -2152,9 +2157,18 @@ body::before{
 body.theme-critter::before,body.theme-candy::before{
   background:repeating-linear-gradient(0deg,rgba(0,0,0,0.025) 0px,rgba(0,0,0,0.025) 1px,transparent 1px,transparent 3px);
 }
+/* Sign-in gate (Step 34c): everything but #kids-gate stays hidden until the
+   auth check passes. visibility (not display) so the page's own layout code
+   still measures correctly while it is hidden. */
+html.kids-locked,html.kids-locked body{overflow:hidden}
+html.kids-locked body>*:not(#kids-gate){visibility:hidden!important;pointer-events:none!important}
+#kids-gate{display:none}
+html.kids-locked #kids-gate.show{display:flex;position:fixed;inset:0;z-index:2147483647;align-items:center;justify-content:center;flex-direction:column;gap:14px;background:#0b1020;color:#fff;font:600 18px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;text-align:center;padding:24px;visibility:visible!important;pointer-events:auto!important}
+#kids-gate a{color:#7dd3fc}
 </style>
 </head>
 <body class="theme-rainbow">
+<div id="kids-gate"><div>Sign in to Centerpost first</div><a href="/">Go to Centerpost</a></div>
 <div id="lightningLayer"></div>
 <div id="firetruckStrobe"></div>
 <div id="fireAnimation"></div>
@@ -2438,6 +2452,24 @@ body.theme-critter::before,body.theme-candy::before{
 <!-- TOAST -->
 <div class="toast" id="toast"></div>
 
+<script>
+// Sign-in gate (Step 34c). Any signed-in, non-anonymous Centerpost account
+// passes. Anything else (signed out, anonymous, SDK failed to load) shows only
+// the gate message. Does not sign anonymous sessions out, and touches no
+// kids localStorage.
+(function(){
+  var html=document.documentElement, gate=document.getElementById('kids-gate');
+  function deny(){ if(gate) gate.className='show'; }
+  function allow(){ html.classList.remove('kids-locked'); }
+  try{
+    if(typeof firebase==='undefined'||typeof CENTERPOST_FIREBASE_CONFIG==='undefined'){ deny(); return; }
+    if(!firebase.apps.length) firebase.initializeApp(CENTERPOST_FIREBASE_CONFIG);
+    firebase.auth().onAuthStateChanged(function(user){
+      if(user&&!user.isAnonymous) allow(); else deny();
+    });
+  }catch(e){ deny(); }
+})();
+</script>
 <script>
 // ═══════════════════════════════════════════════════════════════════
 // CENTERPOST KIDS — state + logic
