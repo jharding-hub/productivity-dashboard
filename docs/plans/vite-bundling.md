@@ -344,8 +344,45 @@ Model notes: "Sonnet 5.5 / medium" suits mechanical edits with a clear spec.
   bump), for the reason given in option A.
 - Roll back: `git revert`.
 
-Not planned: hashing legacy.js itself, Firebase modular, and building
-kids/ops/panels with Vite. See the questions.
+**Step 6: give legacy.js a hashed file name (added 2026-12-20, question 4)**
+- Start only after Steps 1 to 4 have shipped and been checked.
+- Model: Opus 5.5, effort high.
+- Why: legacy.js (about 1 MB) is the last unhashed app script. It is fetched
+  on its own, network-first, with its own 4-second timeout, so a fresh page
+  can still run an old legacy.js. That is the cc0eee5 kind of version mix.
+- What: keep the file at `public/legacy.js`, so `npm run map`,
+  docs/legacy-map.md and every path in CLAUDE.md stay correct. Extend the
+  Step 2 build plugin to minify it and emit it as `assets/legacy-<hash>.js`.
+  The plugin writes that URL into the built index.html, for example as
+  `window.__LEGACY_SRC`. `src/App.jsx` loads `window.__LEGACY_SRC` and falls
+  back to `/legacy.js` when it is missing (in `vite dev`).
+- Files: the Step 2 plugin file, `src/App.jsx` (the one `script.src` line),
+  `package.json` (drop the separate esbuild minify of `dist/legacy.js` from
+  `build`), and a test that the built index.html names an existing
+  `assets/legacy-` file.
+- Unchanged: `public/sw.js` keeps `legacy` in `APP_SCRIPT_PATH` for dev and
+  for old open tabs, and `_headers` keeps the `/legacy.js` rule. Both can be
+  cleaned up later.
+- Unverified until built: whether Vite's `?url` import would be simpler than
+  the plugin. It needs the file inside src/, which would break the paths
+  above, so the plugin is the default.
+- Test:
+  1. `npm run build 2>&1 | tail -n 30`.
+  2. Check that `dist/assets/legacy-*.js` exists and that the built
+     index.html names it.
+  3. Run all tests.
+  4. Run `npx vite preview` with the Network tab open: the app loads
+     `assets/legacy-<hash>.js`, not `/legacy.js`.
+  5. Run the Step 2 smoke list, dev account only.
+  6. In Chrome DevTools, set the Network tab to Offline and reload: the app
+     still opens.
+  7. On a preview or branch deploy (Sentry is silent on localhost), confirm
+     an error thrown in legacy.js still reaches Sentry, now under the
+     `legacy-<hash>.js` file name.
+- Roll back: `git revert`, then push. Native: a new TestFlight build.
+
+Not planned: Firebase modular, and building kids/ops/panels with Vite. See
+the questions.
 
 ---
 
@@ -394,9 +431,8 @@ kids/ops/panels with Vite. See the questions.
    Follow-on for step 4: the app then takes Firebase from npm while the
    other three pages stay on the CDN, so the CDN version on those pages must
    equal the exact npm version in package-lock.json.
-4. Should legacy.js itself also become a hashed file? It is the largest
-   unhashed file and still has the mixed-version risk. That would be its own
-   step and changes how App.jsx loads it.
+4. ANSWERED (2026-12-20): yes. Added as Step 6, after Steps 1 to 4 have
+   shipped and been checked.
 5. Do you know whether the service worker registers inside the iPhone app?
    If you do not, I will treat offline native behaviour as untested and give
    you a device test script in step 4.
