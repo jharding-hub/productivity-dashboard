@@ -2662,6 +2662,12 @@ body.capacitor-native .header{padding-top:max(env(safe-area-inset-top),46px) !im
 /* Same notch floor for the Project Dashboard's fixed full-screen overlay,
    which sits above .header and so can't inherit its clearance. */
 body.capacitor-native .pd-topbar{padding-top:max(env(safe-area-inset-top),46px) !important;}
+/* No voice input in the native iOS app (no mic/speech permission text there).
+   The website keeps it. Voice readback (speaker button) is not touched. */
+body.capacitor-native #jarvisMicBtn,
+body.capacitor-native #jarvisWakeBtn,
+body.capacitor-native .mic-btn,
+body.capacitor-native [onclick*="toggleMic("]{display:none !important;}
 /* Hide the header subtitle(s) when a phone is in landscape (short viewport),
    where the header is too cramped to show them. Covers BOTH the on-bar subtitle
    "Productivity Dashboard" (wide landscape ⇒ desktop header) AND the compact

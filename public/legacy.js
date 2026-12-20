@@ -10709,6 +10709,7 @@ function shareIntoReminder(){
 // =======================================
 var _micRec=null,_micBtn=null;
 function toggleMic(targetId,btnId){
+  if(document.body.classList.contains('capacitor-native'))return; // no voice input in the native app
   const btn=document.getElementById(btnId);
   const target=document.getElementById(targetId);
   if(!btn||!target){return;}
@@ -18461,6 +18462,7 @@ async function jarvisSend(){
 
 // === VOICE INPUT ===
 function jarvisToggleMic(){
+  if(document.body.classList.contains('capacitor-native'))return; // no voice input in the native app
   if(_jarvisListening){_jarvisStopMic();return;}
   var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
   if(!SR){toast('Voice input not supported in this browser. Try Chrome.');return;}
@@ -18716,6 +18718,7 @@ function _wakeWordMatches(transcript){
 }
 
 function _startWakeWord(){
+  if(document.body.classList.contains('capacitor-native'))return; // no voice input in the native app
   if(!_wakeWordSupported||!_wakeWordEnabled||_wakeWordActive)return;
   if(_jarvisListening)return; // command mic has priority
   var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
