@@ -14,6 +14,10 @@ a privacy filter on this Mac refuses any command that reads it, because the
 file contains an email address. Every claim below about what legacy.js does
 is marked UNVERIFIED and listed in the questions at the end.
 
+Update 2026-12-20: Joe ran a grep on legacy.js (question 1). Its results are
+in section 1 (mutable globals) and section 2 (Auth calls). Firestore use is
+still unverified; see the new question 1.
+
 ---
 
 ## 1. Inventory: what each page loads today
@@ -52,10 +56,11 @@ Notes:
   `module.exports` so the node tests can `require()` them. Nothing in them
   touches Firebase, and none starts with `"use strict"`.
 - Three helpers hold **mutable** top-level state (`_dayAnchorMin`,
-  `_dateEditActive`, `_panelRenderPending`, `_PANEL_RENDER_FNS`). If legacy.js
-  reads or writes those directly (UNVERIFIED), turning the helpers into ES
-  modules would break that. Copying values onto `window` copies them once and
-  does not keep them in step.
+  `_dateEditActive`, `_panelRenderPending`, `_PANEL_RENDER_FNS`).
+  **Confirmed: legacy.js uses `_dateEditActive` directly, 8 times.** The other
+  three names do not appear in legacy.js. Turning inline-edit.js into an ES
+  module would therefore break inline date editing. Copying the value onto
+  `window` copies it once and does not keep it in step.
 - React components in src/ use about 100 `window.*` names, all defined by
   legacy.js or the helpers. src/ never imports Firebase.
 
@@ -86,9 +91,19 @@ them**, so they cannot `import` anything from npm.
 - Raw file sizes of the npm 12.19 compat builds: app 32 KB, auth 141 KB,
   firestore 548 KB (about 720 KB before gzip). The gzip size and the CDN 10.12
   sizes were not measured. Measure them before step 4 below.
-- Which Auth and Firestore features legacy.js uses (offline persistence,
-  `FieldValue`, sign-in providers, `onSnapshot` options) is UNVERIFIED, for
-  the reason given at the top.
+- **Auth calls in legacy.js (confirmed by grep):** `currentUser` (1),
+  `onAuthStateChanged` (1), `sendPasswordResetEmail` (2), `setPersistence`
+  (1), `signInWithCustomToken` (1), `signInWithEmailAndPassword` (2),
+  `signOut` (3). All 7 are standard compat Auth calls. Confirm each still
+  works on 12.x in step 3. Which persistence type `setPersistence` sets is
+  UNVERIFIED. It matters for kids.html, which relies on the app's stored
+  sign-in.
+- **Firestore in legacy.js: still UNVERIFIED.** The grep needed a method
+  right after `firebase.x()`, so `firebase.firestore()` calls did not match.
+  No `enablePersistence` or `enableIndexedDbPersistence` appears anywhere, so
+  legacy.js does not turn on Firestore offline persistence through those
+  calls. It might still do so through `settings()`. That is the new
+  question 1.
 
 ---
 
@@ -181,8 +196,8 @@ Two ways to do it:
   so every bare name and every mutable variable works as it does today.
 - **B2 (not recommended now): real ES imports.** Move the helpers into src/,
   `import` them from main.jsx and copy every name onto `window`. This breaks
-  the mutable globals noted above, and the `require()` tests would have to
-  change. Only worth doing after legacy.js stops using bare globals.
+  `_dateEditActive`, which legacy.js uses directly (confirmed), and the
+  `require()` tests would have to change. Only worth doing after legacy.js stops using bare globals.
 
 B1 in detail:
 - Benefits: one request instead of 9. The file name changes whenever the
@@ -253,7 +268,9 @@ Model notes: "Sonnet 5.5 / medium" suits mechanical edits with a clear spec.
   script in package.json.
 - What: load the 9 helpers, in index.html order, into one `node:vm` context
   as classic scripts. Assert that the globals legacy.js relies on exist (the
-  list in section 1). The join step reuses this test.
+  list in section 1). Also assert that `_dateEditActive` can be read as a
+  bare global from a later script, and that it shows a change made inside
+  inline-edit.js. The join step reuses this test.
 - Test: `npm run test:helpers`. Then `npm test 2>&1 | tail -n 30`.
 - Roll back: `git revert` the commit (test only).
 
@@ -356,10 +373,10 @@ kids/ops/panels with Vite. See the questions.
 
 ## 7. Questions for Joe
 
-1. The privacy filter blocks me from reading public/legacy.js because it
-   contains an email address. Will you run this and paste the output, so I
-   can confirm which Firebase calls and helper globals legacy.js uses?
-   `cd /Users/josephharding/dev/productivity-dashboard && grep -oE "firebase\.[a-zA-Z]+\(\)\.[A-Za-z]+|enable[A-Za-z]*Persistence|_dateEditActive|_panelRenderPending|_PANEL_RENDER_FNS|_dayAnchorMin" public/legacy.js | sort | uniq -c`
+1. (The first grep is answered; see sections 1 and 2.) Will you run this
+   second grep and paste the output, so I can confirm how legacy.js uses
+   Firestore and which Auth persistence it sets?
+   `cd /Users/josephharding/dev/productivity-dashboard && grep -oE "firebase\.firestore[^;]{0,30}|setPersistence\([^)]{0,60}\)|\.settings\([^)]{0,60}\)|FieldValue\.[A-Za-z]+|firestore\.Timestamp|persistentLocalCache|onSnapshot" public/legacy.js | sort | uniq -c`
 2. Is moving Firebase from 10.12 to 12.x acceptable (step 3)? The npm test
    tools require 12, so option C cannot stay on 10.
 3. Should kids, ops and panels move to 12.x on the CDN in step 3 together
