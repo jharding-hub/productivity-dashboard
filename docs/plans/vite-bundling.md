@@ -1,6 +1,7 @@
 # Plan: move helper scripts and Firebase into the Vite build
 
 Status: PLAN ONLY (Step 35, 2026-12-20). Nothing in this file has been built.
+All 8 questions in section 7 are answered; the plan is ready for Step 1.
 
 Goal: decide whether and how to move the web app's helper scripts and the
 Firebase SDK from separately loaded `<script>` tags into the Vite build, so
@@ -477,5 +478,8 @@ the questions.
    is written into any file.
 7. ANSWERED (2026-12-20): at most 300 ms later. See the Step 4 first-paint
    check and the corrected note in section 6.
-8. Is Firebase modular (rewriting every `firebase.*` call in legacy.js) out
-   of scope for now, as this plan assumes?
+8. ANSWERED (2026-12-20): out of scope. Firebase stays on the compat API.
+   Revisit modular only if the Step 4 first-paint check shows that Firebase's
+   size is the problem.
+
+All 8 questions are answered. The plan is ready for Step 1.
