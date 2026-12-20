@@ -1,0 +1,378 @@
+# Plan: move helper scripts and Firebase into the Vite build
+
+Status: PLAN ONLY (Step 35, 2026-12-20). Nothing in this file has been built.
+
+Goal: decide whether and how to move the web app's helper scripts and the
+Firebase SDK from separately loaded `<script>` tags into the Vite build, so
+they are versioned, cached and loaded reliably.
+
+How this was researched: index.html, every page in public/, src/main.jsx,
+src/App.jsx, public/sw.js, public/_headers, public/config.js,
+scripts/stamp-sw.js, test/sw-script-list.test.mjs, the helper files, and
+centerpost-sync.sh (read only). **public/legacy.js could not be searched**:
+a privacy filter on this Mac refuses any command that reads it, because the
+file contains an email address. Every claim below about what legacy.js does
+is marked UNVERIFIED and listed in the questions at the end.
+
+---
+
+## 1. Inventory: what each page loads today
+
+### index.html (the app)
+
+All tags are in `<head>`. Every `defer` script runs in document order after
+parsing. `type="module"` also runs deferred, after the defer scripts.
+
+| # | Tag | Source | Creates / needs |
+|---|-----|--------|-----------------|
+| 1 | link manifest | public/manifest.json | - |
+| 2-4 | link icons | public/ (svg, png, apple-touch) | - |
+| 5-8 | preconnect | fonts.googleapis.com, fonts.gstatic.com, www.gstatic.com, cdn.jsdelivr.net | - |
+| 9-10 | preload + stylesheet | CDN: jsdelivr `@tabler/icons-webfont@3.0.0` (pinned) | icon font CSS |
+| 11 | stylesheet | CDN: Google Fonts DM Sans + Fraunces (cannot be pinned) | - |
+| 12 | script defer | public/config.js | globals `CENTERPOST_FIREBASE_CONFIG`, `GOOGLE_CLIENT_ID`, `GOOGLE_IOS_CLIENT_ID`, `JARVIS_PROXY_URL`, `SENTRY_DSN`, `CENTERPOST_WEB_BUILD` |
+| 13 | script defer | public/argon2.min.js (hash-wasm, UMD) | `window.hashwasm` |
+| 14 | script defer | public/journal-crypto.js | `window.JournalCrypto` (needs `window.hashwasm`) |
+| 15 | script defer | public/quick-add-parser.js | `window.parseQuickAdd` |
+| 16 | script defer | public/recurrence-engine.js | `window._nextRecurrenceDate`, `_nextOccurrenceOnOrAfter`, `_missedRepeatCopy` |
+| 17 | script defer | public/sync-merge.js | top-level globals: `reconcileSync`, `mergeById`, `mergeTombstones`, `SYNC_VERSION`, `SYNC_ACTIVE_ARRAYS`, ... |
+| 18 | script defer | public/date-utils.js | top-level globals: `todayStr`, `fmtDate`, `_dayKey`, `setDayAnchorMinutes`, and the mutable `_dayAnchorMin` |
+| 19 | script defer | public/day-progress.js | top-level globals: `bannerWindow`, `bannerPhase`, `TL_START_H`, ... |
+| 20 | script defer | public/csv-export.js | top-level globals: `downloadCSV`, `_csvRows`, ... |
+| 21 | script defer | public/inline-edit.js | top-level globals: `makeEditable`, `refreshEditables`, and the mutable `_dateEditActive`, `_panelRenderPending`, `_PANEL_RENDER_FNS` |
+| 22 | script defer | CDN: www.gstatic.com firebasejs **10.12.0** app-compat | `window.firebase` |
+| 23 | script defer | CDN: same, auth-compat | `firebase.auth` |
+| 24 | script defer | CDN: same, firestore-compat | `firebase.firestore` |
+| 25 | script module | /src/main.jsx → Vite bundle `assets/index-<hash>.js` | Sentry init (reads `window.SENTRY_DSN`), React app |
+| 26 | (dynamic) | /legacy.js, added by src/App.jsx after React mounts | needs all of the above as bare globals; defines `window.*` handlers React calls (`save`, `todayStr`, `renderTimeline`, ...) |
+
+Notes:
+- Helpers 14-21 are **classic scripts**. They share one global scope, and
+  legacy.js calls their functions by bare name. They also export with
+  `module.exports` so the node tests can `require()` them. Nothing in them
+  touches Firebase, and none starts with `"use strict"`.
+- Three helpers hold **mutable** top-level state (`_dayAnchorMin`,
+  `_dateEditActive`, `_panelRenderPending`, `_PANEL_RENDER_FNS`). If legacy.js
+  reads or writes those directly (UNVERIFIED), turning the helpers into ES
+  modules would break that. Copying values onto `window` copies them once and
+  does not keep them in step.
+- React components in src/ use about 100 `window.*` names, all defined by
+  legacy.js or the helpers. src/ never imports Firebase.
+
+### Other pages in public/
+
+| Page | Scripts / links | Firebase use | In native app? |
+|------|-----------------|--------------|----------------|
+| kids.html | config.js, gstatic 10.12.0 app-compat + auth-compat (blocking, not defer), Google Fonts, 2 inline scripts | `initializeApp`, `auth().onAuthStateChanged` (needs the sign-in the main app left behind) | No, removed by sync |
+| ops.html | config.js, gstatic 10.12.0 app-compat + auth-compat, Google Fonts, 1 inline script | `initializeApp`, `auth()` sign in with email and password, `signOut`, `currentUser`, `onAuthStateChanged`; calls `JARVIS_PROXY_URL` | No, removed by sync |
+| panels.html | config.js, gstatic 10.12.0 app-compat + auth-compat, 1 inline script | `initializeApp`, `auth()` sign in with email and password, `signOut`, `onAuthStateChanged` | No, removed by sync |
+| howto.html | Google Fonts, 1 inline script | none | Yes |
+| privacy, terms, health-privacy, disclaimer, ai | no external scripts or links | none | Yes |
+
+These pages are copied as-is from public/ into dist/. **Vite does not build
+them**, so they cannot `import` anything from npm.
+
+---
+
+## 2. Firebase today
+
+- Version **10.12.0**, **compat** API (`firebase.auth()`,
+  `firebase.firestore()`), loaded from www.gstatic.com on 4 pages.
+- index.html: app + auth + firestore. kids, ops, panels: app + auth only.
+- The npm package in devDependencies is **firebase 12.19.0**. Only the tests
+  use it (`firebase/firestore` modular in test/sync-two-client.test.mjs).
+  `@firebase/rules-unit-testing` requires firebase ^12, so npm cannot simply
+  be pinned back to 10.
+- Raw file sizes of the npm 12.19 compat builds: app 32 KB, auth 141 KB,
+  firestore 548 KB (about 720 KB before gzip). The gzip size and the CDN 10.12
+  sizes were not measured. Measure them before step 4 below.
+- Which Auth and Firestore features legacy.js uses (offline persistence,
+  `FieldValue`, sign-in providers, `onSnapshot` options) is UNVERIFIED, for
+  the reason given at the top.
+
+---
+
+## 3. What depends on how scripts load today
+
+**public/sw.js**
+- `APP_SCRIPT_PATH` sends the unhashed first-party scripts network-first
+  (legacy, config and the 9 helpers), so a deploy reaches them on the next
+  load. Each file is fetched on its own with its own 4-second timeout, so one
+  slow file can still give a mix of old and new versions. That mix is what
+  caused the cc0eee5 crash.
+- `PRECACHE_ASSETS` lists the 3 Firebase 10.12.0 URLs, the Tabler CSS, the
+  Google Fonts CSS, `./`, `./index.html`, `./manifest.json`, `./ops` and
+  `./howto`. The helpers are not precached. They get cached on first use.
+- `/assets/*` (Vite hashed files) use stale-while-revalidate, with the
+  `isPoisonedHTML` guard against the Cloudflare Pages SPA fallback.
+- `CACHE_VERSION` is stamped from the git hash at build time. Each new SW
+  deletes every old cache when it activates.
+
+**test/sw-script-list.test.mjs** reads the **source** index.html. Every
+same-origin `<script>` there must match `APP_SCRIPT_PATH`. It skips CDN
+scripts, `/assets/` and `/src/`.
+
+**public/_headers** (Report-Only CSP, applies to every page)
+- `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://www.gstatic.com ...`
+  allows gstatic because of the Firebase CDN.
+- `connect-src` also lists www.gstatic.com, the font hosts and
+  cdn.jsdelivr.net, because the SW precaches them with `fetch()`.
+- `/legacy.js`, `/config.js`, `/sw.js` and every HTML path are `no-store`.
+  `/assets/*` is `public, no-cache`. The helper files have no rule of their
+  own.
+
+**config.js and CENTERPOST_WEB_BUILD**: scripts/stamp-sw.js stamps
+`dist/config.js` and `dist/sw.js` at build time. config.js must stay a
+separate, unhashed file at `/config.js`. kids, ops and panels load it, the
+stamp step edits it in place, and Settings reads `CENTERPOST_WEB_BUILD` from
+it. **No option below moves config.js.**
+
+**centerpost-sync.sh (native)** runs `npm run build` and mirrors `dist/`
+into the iOS `WWW/` folder with rsync. It deletes kids, ops, panels and other
+owner-only files. It then injects an **enforcing** CSP `<meta>` into
+`index.html`, right after `<meta charset="UTF-8">`. That CSP also allows
+www.gstatic.com in script-src. Whatever ends up in dist/ ships in the next
+native build.
+
+**Offline**
+- Web: the SDK is precached, the helpers are cached after first use, and
+  HTML falls back to the cache.
+- Native: the app runs from `capacitor://localhost`. Service workers most
+  likely do not run there (UNVERIFIED). If so, the Firebase SDK on a cold,
+  offline launch comes only from the WebView's HTTP cache, and may not load.
+  Moving Firebase into the bundle (option C) would put it inside the app.
+
+---
+
+## 4. Options
+
+### A. Leave as is: pin CDN versions and add integrity hashes
+
+- What: Firebase (10.12.0) and Tabler (3.0.0) are **already pinned**. Google
+  Fonts CSS changes per browser, so it cannot take a hash. A therefore comes
+  down to adding `integrity="sha384-..."` plus `crossorigin="anonymous"` to the
+  Firebase tags on 4 pages and to the Tabler link.
+- Benefits: smallest change. It protects against a tampered CDN file.
+- Risks:
+  - **First load after the deploy can block Firebase.** Today the page
+    requests the SDK without CORS, so the SW's stale-while-revalidate stores
+    an *opaque* copy. The old SW is still in control on that first load. If
+    it hands an opaque copy to a tag that now has `integrity`, the browser
+    refuses to run it, and the app cannot sign in until the next load. This
+    is reasoned, not tested. To avoid it, change the URL in the same step
+    (for example, a version bump) so no cached copy matches.
+  - Integrity needs CORS headers from gstatic and jsdelivr (UNVERIFIED).
+  - The helpers are still 9 separate network-first fetches, so the
+    mixed-version risk stays.
+- Size of work: small. One commit, 5 HTML files.
+- Undo: `git revert` the commit, then push.
+
+### B. Bundle the helper scripts through Vite, keep Firebase on the CDN
+
+Two ways to do it:
+
+- **B1 (recommended): build-time join.** A small Vite plugin, used in
+  `vite build` only, reads the 9 helper files in their current order, joins
+  them into one classic script, emits it as `assets/helpers-<hash>.js`, and
+  replaces the 9 tags in the **built** index.html with one
+  `<script src="/assets/helpers-<hash>.js" defer>`. The source files, the
+  source index.html, `vite dev`, the node tests and sw-script-list all stay
+  exactly as they are. A joined classic script keeps the shared global scope,
+  so every bare name and every mutable variable works as it does today.
+- **B2 (not recommended now): real ES imports.** Move the helpers into src/,
+  `import` them from main.jsx and copy every name onto `window`. This breaks
+  the mutable globals noted above, and the `require()` tests would have to
+  change. Only worth doing after legacy.js stops using bare globals.
+
+B1 in detail:
+- Benefits: one request instead of 9. The file name changes whenever the
+  content changes, and index.html (network-first) names it, so the helpers
+  always match the HTML. That removes the cc0eee5 class of crash for the
+  helpers. The joined file can also be minified (esbuild, like legacy.js).
+- Risks: getting the join order wrong (a test catches this). The production
+  build differs from dev, so test with `vite preview`. legacy.js stays
+  unhashed and network-first, so a legacy.js/helpers mismatch is still
+  possible when legacy.js times out but the HTML does not.
+- SW: nothing has to change. `/assets/*` is already handled.
+  `APP_SCRIPT_PATH` keeps the helper names (dev and stray old tabs still use
+  them). Removing them is an optional later cleanup.
+- Size of work: medium. One plugin of about 60 lines, a marker comment pair
+  in index.html, one new test.
+- Undo: `git revert`. The source files never move, so the revert is clean.
+
+### C. Also move Firebase to the npm package (compat first, modular later)
+
+- What: in index.html only, drop the 3 gstatic tags. Add
+  `src/firebase-global.js`, which imports `firebase/compat/app`, `/auth` and
+  `/firestore` and sets `window.firebase`. main.jsx imports it first, so
+  `window.firebase` exists before React mounts and before legacy.js loads.
+  Put it in its own chunk (`build.rollupOptions.output.manualChunks`) so a
+  React-only change does not re-download Firebase.
+- kids, ops and panels are not built by Vite. They stay on the CDN unless
+  they become Vite pages (a separate, larger job).
+- **Version jump:** npm has 12.x and the tests require 12. Option C means
+  moving index.html from 10.12 to 12.x. Do that as its own step first, on the
+  CDN (12.x compat on gstatic, UNVERIFIED that the exact version exists), so
+  a version problem and a loading problem never arrive in the same commit.
+- Benefits: Firebase is versioned with the app, served from our own origin,
+  and shipped **inside the iPhone app** (offline cold start). It also removes
+  a third-party script origin from index.html. On the web there is no
+  shared-CDN cache benefit to lose, because browsers keep a separate cache per
+  site.
+- Risks:
+  - Behaviour changes between 10 and 12 (Auth persistence, Firestore offline
+    cache settings) are UNVERIFIED until legacy.js's Firebase calls are known.
+  - Two Firebase versions on one origin (12 in the app, 10 on kids/ops/panels)
+    must share the same stored sign-in. kids.html depends on that. UNVERIFIED.
+    Test it, or move those pages to 12 on the CDN in the same version step.
+  - The main bundle grows by roughly 720 KB raw (gzip unknown).
+- **Modular later:** this means rewriting every `firebase.*` call in
+  legacy.js. That is large, mostly mechanical and risky to sync. It is not
+  recommended in this plan. It is listed only so the compat step leaves room
+  for it.
+- Size of work: compat on index.html only is medium. Modular is large.
+- Undo: `git revert` the commit. Then push for web, and ship a new TestFlight
+  build for native.
+
+---
+
+## 5. Recommendation
+
+Do **B1 now**, then **C (compat, index.html only)** after a separate version
+step. Skip A for Firebase. Option C removes the CDN script from the app
+anyway, and adding integrity first risks the first-load problem described in
+A. Each step below is one commit. You push it by hand and check it before
+the next step starts.
+
+Model notes: "Sonnet 5.5 / medium" suits mechanical edits with a clear spec.
+"Opus 5.5 / high" suits steps that touch load order or Firebase.
+
+**Step 1: lock today's globals in a test (no behaviour change)**
+- Model: Sonnet 5.5, effort medium.
+- Files: new `test/helpers-globals.test.mjs`. Add an `npm run test:helpers`
+  script in package.json.
+- What: load the 9 helpers, in index.html order, into one `node:vm` context
+  as classic scripts. Assert that the globals legacy.js relies on exist (the
+  list in section 1). The join step reuses this test.
+- Test: `npm run test:helpers`. Then `npm test 2>&1 | tail -n 30`.
+- Roll back: `git revert` the commit (test only).
+
+**Step 2: B1, join the helpers at build time**
+- Model: Opus 5.5, effort high.
+- Files: `vite.config.js` (plugin, or `scripts/vite-helpers-plugin.mjs`),
+  `index.html` (a `<!-- helpers:start -->` / `<!-- helpers:end -->` comment
+  pair around the 9 tags only), `package.json` (minify the joined file in
+  `build`), `test/helpers-globals.test.mjs` (also run the plugin's join
+  function and check that the output order matches index.html).
+- Test:
+  1. `npm run build 2>&1 | tail -n 30`.
+  2. Check that `dist/index.html` has one `assets/helpers-` tag and none of
+     the 9 old tags.
+  3. Run all tests.
+  4. Run `npx vite preview` and sign in **with your dev account** (never the
+     main account). Add a task, add a quick-add with a date, edit a task
+     inline in both Today and Everything, open the journal and unlock it
+     (Argon2), export a CSV, and check the day banner.
+  5. In Chrome DevTools, set the Network tab to Offline and reload: the app
+     still opens.
+  6. Check the console for no errors.
+- Roll back: `git revert` the commit, then push. The source files never move.
+- Native: ships with the next centerpost-sync run. Nothing in the sync
+  script changes.
+
+**Step 3: move Firebase 10.12.0 to 12.x on the CDN (version only)**
+- Model: Opus 5.5, effort high. First a read-only look at legacy.js's
+  Firebase calls, run by you if the privacy filter still blocks me.
+- Files: `index.html`, `public/kids.html`, `public/ops.html`,
+  `public/panels.html` (URL version only), `public/sw.js` (`PRECACHE_ASSETS`
+  URLs).
+- Test: dev account only.
+  1. Sign in on the app.
+  2. Edit on two tabs and check that changes sync.
+  3. Reload offline.
+  4. Sign in to ops.html and panels.html.
+  5. Open kids.html while signed in to the app.
+  6. Run `npm run test:sync-e2e` and `npm run test:rules`.
+- Roll back: `git revert`, then push. The URL changes back, and the next SW
+  install recaches the 10.12.0 files.
+
+**Step 4: C, Firebase compat from npm for index.html only**
+- Model: Opus 5.5, effort high.
+- Files: new `src/firebase-global.js`, `src/main.jsx` (one import line at the
+  top), `index.html` (remove 3 tags and the gstatic preconnect),
+  `vite.config.js` (`manualChunks` for Firebase), `public/sw.js` (drop the
+  firestore-compat URL from `PRECACHE_ASSETS`; keep app and auth, which ops
+  still uses).
+- Test: the same smoke list as step 2, dev account only. Also confirm in the
+  Network tab that nothing loads from www.gstatic.com on the app page. Record
+  the gzip size of the Firebase chunk.
+- Roll back: `git revert`, then push. Native: a new TestFlight build.
+
+**Step 5 (optional): integrity hashes for what stays on a CDN**
+- Model: Sonnet 5.5, effort medium.
+- Files: kids, ops, panels (Firebase tags), index.html (Tabler link).
+- Only together with a URL change (the step 3 bump, or a Tabler version
+  bump), for the reason given in option A.
+- Roll back: `git revert`.
+
+Not planned: hashing legacy.js itself, Firebase modular, and building
+kids/ops/panels with Vite. See the questions.
+
+---
+
+## 6. Effects
+
+- **Bundle size and first load:**
+  - B1 sends the same bytes (about 150 KB raw, less after minifying) in 1
+    request instead of 9.
+  - C moves about 720 KB raw (gzip unknown) of Firebase from gstatic into a
+    same-origin chunk. That saves one cross-origin connection, but the chunk
+    must download before React mounts, because main.jsx imports it first.
+    Today it is downloaded in parallel with the defer scripts. Measure it in
+    step 4. If first paint gets worse, load the chunk in parallel instead
+    (`<link rel="modulepreload">`).
+- **Service worker updates:**
+  - Hashed files make the helpers (B1) and Firebase (C) change together with
+    the HTML, which is stronger than today's per-file network-first.
+  - No change to `CACHE_VERSION` stamping.
+  - Old SWs keep working, because they treat `/assets/*` as
+    stale-while-revalidate.
+- **Security policy:**
+  - B1 needs no CSP change (`'self'`).
+  - After C, index.html loads no script from gstatic, but kids, ops and
+    panels still do, and `_headers` has one policy for all pages. So
+    www.gstatic.com stays in script-src and connect-src until those pages
+    move too.
+  - The native injected CSP could drop gstatic from script-src after step 4,
+    because those pages are not in the native app. That edit belongs to
+    centerpost-sync.sh in the other repo and is not planned here.
+- **iPhone app:** every step reaches the iPhone only through
+  centerpost-sync.command, then Xcode Archive, then TestFlight. A web push
+  does not update it. After step 4, Firebase is inside the app instead of
+  fetched at launch, which should help an offline cold start (UNVERIFIED,
+  needs a device test). A rollback on native means a new TestFlight build.
+
+---
+
+## 7. Questions for Joe
+
+1. The privacy filter blocks me from reading public/legacy.js because it
+   contains an email address. Will you run this and paste the output, so I
+   can confirm which Firebase calls and helper globals legacy.js uses?
+   `cd /Users/josephharding/dev/productivity-dashboard && grep -oE "firebase\.[a-zA-Z]+\(\)\.[A-Za-z]+|enable[A-Za-z]*Persistence|_dateEditActive|_panelRenderPending|_PANEL_RENDER_FNS|_dayAnchorMin" public/legacy.js | sort | uniq -c`
+2. Is moving Firebase from 10.12 to 12.x acceptable (step 3)? The npm test
+   tools require 12, so option C cannot stay on 10.
+3. Should kids, ops and panels move to 12.x on the CDN in step 3 together
+   with the app, or stay on 10.12.0?
+4. Should legacy.js itself also become a hashed file? It is the largest
+   unhashed file and still has the mixed-version risk. That would be its own
+   step and changes how App.jsx loads it.
+5. Do you know whether the service worker registers inside the iPhone app?
+   If you do not, I will treat offline native behaviour as untested and give
+   you a device test script in step 4.
+6. Which dev account should the sign-in tests use? Just tell me what to call
+   it in test notes. I will not write the address into any file.
+7. Is a slower first paint acceptable in exchange for Firebase shipping in
+   the bundle, if step 4 measures one? If so, by how much?
+8. Is Firebase modular (rewriting every `firebase.*` call in legacy.js) out
+   of scope for now, as this plan assumes?
