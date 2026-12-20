@@ -388,8 +388,12 @@ kids/ops/panels with Vite. See the questions.
 1. ANSWERED (2026-12-20). Both greps are in sections 1 and 2.
 2. ANSWERED (2026-12-20): yes, upgrade to 12. Step 3 goes ahead as a
    CDN version-only change.
-3. Should kids, ops and panels move to 12.x on the CDN in step 3 together
-   with the app, or stay on 10.12.0?
+3. ANSWERED (2026-12-20): move all to 12. Step 3 upgrades index.html,
+   kids.html, ops.html and panels.html together, so every page runs one
+   Firebase version and the stored sign-in is shared within one version.
+   Follow-on for step 4: the app then takes Firebase from npm while the
+   other three pages stay on the CDN, so the CDN version on those pages must
+   equal the exact npm version in package-lock.json.
 4. Should legacy.js itself also become a hashed file? It is the largest
    unhashed file and still has the mixed-version risk. That would be its own
    step and changes how App.jsx loads it.
