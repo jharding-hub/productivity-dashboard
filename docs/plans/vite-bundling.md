@@ -459,8 +459,8 @@ the questions.
    only under that setup. The native copy of legacy.js does contain service
    worker code, so the app tries to register one. Its failure handling could
    not be read. Confirm on the phone with the Step 4 phone test.
-6. Which dev account should the sign-in tests use? Just tell me what to call
-   it in test notes. I will not write the address into any file.
+6. ANSWERED (2026-12-20): sign-in tests say "your dev account". No address
+   is written into any file.
 7. Is a slower first paint acceptable in exchange for Firebase shipping in
    the bundle, if step 4 measures one? If so, by how much?
 8. Is Firebase modular (rewriting every `firebase.*` call in legacy.js) out
