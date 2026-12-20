@@ -164,10 +164,11 @@ native build.
 **Offline**
 - Web: the SDK is precached, the helpers are cached after first use, and
   HTML falls back to the cache.
-- Native: the app runs from `capacitor://localhost`. Service workers most
-  likely do not run there (UNVERIFIED). If so, the Firebase SDK on a cold,
-  offline launch comes only from the WebView's HTTP cache, and may not load.
-  Moving Firebase into the bundle (option C) would put it inside the app.
+- Native: the app runs from `capacitor://localhost`. Service workers very
+  likely do not run there (native config checked; see question 5; not yet
+  tested on a phone). So the Firebase SDK on a cold, offline launch comes
+  only from the WebView's HTTP cache, and may not load. Moving Firebase into
+  the bundle (option C) would put it inside the app.
 
 ---
 
@@ -335,6 +336,24 @@ Model notes: "Sonnet 5.5 / medium" suits mechanical edits with a clear spec.
 - Test: the same smoke list as step 2, dev account only. Also confirm in the
   Network tab that nothing loads from www.gstatic.com on the app page. Record
   the gzip size of the Firebase chunk.
+- Phone test (question 5). Run it twice: once on the current TestFlight
+  build BEFORE this step (the baseline), and once on the first TestFlight
+  build that includes this step. Write down what you see each time.
+  1. Open Centerpost on the iPhone with signal, already signed in. Wait
+     until your tasks show. (This test never signs in and changes no data;
+     it only opens the app.)
+  2. Swipe up from the bottom and swipe Centerpost away to force-quit it.
+  3. Turn on Airplane Mode in Control Center. Check that Wi-Fi is off too
+     (tap it if it stays blue).
+  4. Open Centerpost.
+  5. Note what you see: your tasks, a blank or stuck screen, a sign-in
+     screen, or an error.
+  6. Turn Airplane Mode off. Wait 10 seconds, then note whether the app
+     recovers without a restart.
+  Expected: the baseline may fail at step 5 (Firebase not loaded). After
+  this step, the app should get past loading Firebase. Whether your tasks
+  then show offline depends on legacy.js's own storage, which this plan does
+  not change.
 - Roll back: `git revert`, then push. Native: a new TestFlight build.
 
 **Step 5 (optional): integrity hashes for what stays on a CDN**
@@ -433,9 +452,13 @@ the questions.
    equal the exact npm version in package-lock.json.
 4. ANSWERED (2026-12-20): yes. Added as Step 6, after Steps 1 to 4 have
    shipped and been checked.
-5. Do you know whether the service worker registers inside the iPhone app?
-   If you do not, I will treat offline native behaviour as untested and give
-   you a device test script in step 4.
+5. ANSWERED (2026-12-20, from the native config, read only): very likely
+   NOT. The app runs from `capacitor://localhost` (capacitor.config.json sets
+   no other scheme). Info.plist has no `WKAppBoundDomains`, and the app does
+   not limit navigation to app-bound domains. WKWebView runs service workers
+   only under that setup. The native copy of legacy.js does contain service
+   worker code, so the app tries to register one. Its failure handling could
+   not be read. Confirm on the phone with the Step 4 phone test.
 6. Which dev account should the sign-in tests use? Just tell me what to call
    it in test notes. I will not write the address into any file.
 7. Is a slower first paint acceptable in exchange for Firebase shipping in
