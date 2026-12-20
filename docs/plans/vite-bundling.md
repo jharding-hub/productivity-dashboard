@@ -386,8 +386,8 @@ kids/ops/panels with Vite. See the questions.
 ## 7. Questions for Joe
 
 1. ANSWERED (2026-12-20). Both greps are in sections 1 and 2.
-2. Is moving Firebase from 10.12 to 12.x acceptable (step 3)? The npm test
-   tools require 12, so option C cannot stay on 10.
+2. ANSWERED (2026-12-20): yes, upgrade to 12. Step 3 goes ahead as a
+   CDN version-only change.
 3. Should kids, ops and panels move to 12.x on the CDN in step 3 together
    with the app, or stay on 10.12.0?
 4. Should legacy.js itself also become a hashed file? It is the largest
