@@ -15,8 +15,8 @@ file contains an email address. Every claim below about what legacy.js does
 is marked UNVERIFIED and listed in the questions at the end.
 
 Update 2026-12-20: Joe ran a grep on legacy.js (question 1). Its results are
-in section 1 (mutable globals) and section 2 (Auth calls). Firestore use is
-still unverified; see the new question 1.
+in section 1 (mutable globals) and section 2 (Auth calls). A second grep
+covered Firestore and Auth persistence; see section 2. Question 1 is closed.
 
 ---
 
@@ -95,15 +95,27 @@ them**, so they cannot `import` anything from npm.
   `onAuthStateChanged` (1), `sendPasswordResetEmail` (2), `setPersistence`
   (1), `signInWithCustomToken` (1), `signInWithEmailAndPassword` (2),
   `signOut` (3). All 7 are standard compat Auth calls. Confirm each still
-  works on 12.x in step 3. Which persistence type `setPersistence` sets is
-  UNVERIFIED. It matters for kids.html, which relies on the app's stored
-  sign-in.
-- **Firestore in legacy.js: still UNVERIFIED.** The grep needed a method
-  right after `firebase.x()`, so `firebase.firestore()` calls did not match.
-  No `enablePersistence` or `enableIndexedDbPersistence` appears anywhere, so
-  legacy.js does not turn on Firestore offline persistence through those
-  calls. It might still do so through `settings()`. That is the new
-  question 1.
+  works on 12.x in step 3.
+- **Auth persistence (confirmed):**
+  `setPersistence(firebase.auth.Auth.Persistence.LOCAL)`. The sign-in is
+  stored in the browser and survives restarts. kids.html reads that stored
+  sign-in, so step 3 must test that a sign-in made by one Firebase version is
+  seen by the other version.
+- **Firestore in legacy.js (confirmed by a second grep):**
+  - `firebase.firestore()`: called once, so there is one database instance.
+  - `firebase.firestore.FieldValue.serverTimestamp()`: 14 uses.
+  - `firebase.firestore.FieldValue.delete()`: 1 use.
+  - `onSnapshot`: 10 uses.
+  - No `settings()`, `enablePersistence`, `enableIndexedDbPersistence` or
+    `persistentLocalCache` anywhere. Firestore runs with the default
+    memory-only cache, in 10.12 and in 12.x alike, so the version jump does
+    not change how Firestore caches. Web offline data therefore comes from
+    legacy.js's own storage, not from Firestore.
+  - Every call above is part of the compat API in 12.x. Step 3 still has to
+    prove it on the dev account.
+  - Side note: the Sentry filter comment in src/main.jsx mentions
+    "Firestore's IDB persistence". The grep found no call that turns it on.
+    The comment may be out of date. Nothing in this plan depends on it.
 
 ---
 
@@ -373,10 +385,7 @@ kids/ops/panels with Vite. See the questions.
 
 ## 7. Questions for Joe
 
-1. (The first grep is answered; see sections 1 and 2.) Will you run this
-   second grep and paste the output, so I can confirm how legacy.js uses
-   Firestore and which Auth persistence it sets?
-   `cd /Users/josephharding/dev/productivity-dashboard && grep -oE "firebase\.firestore[^;]{0,30}|setPersistence\([^)]{0,60}\)|\.settings\([^)]{0,60}\)|FieldValue\.[A-Za-z]+|firestore\.Timestamp|persistentLocalCache|onSnapshot" public/legacy.js | sort | uniq -c`
+1. ANSWERED (2026-12-20). Both greps are in sections 1 and 2.
 2. Is moving Firebase from 10.12 to 12.x acceptable (step 3)? The npm test
    tools require 12, so option C cannot stay on 10.
 3. Should kids, ops and panels move to 12.x on the CDN in step 3 together
