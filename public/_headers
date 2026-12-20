@@ -112,10 +112,6 @@
   Cache-Control: no-cache, no-store, must-revalidate
 /howto
   Cache-Control: no-cache, no-store, must-revalidate
-/teacher.html
-  Cache-Control: no-cache, no-store, must-revalidate
-/teacher
-  Cache-Control: no-cache, no-store, must-revalidate
 /architecture.html
   Cache-Control: no-cache, no-store, must-revalidate
 /architecture
@@ -139,12 +135,6 @@
 /disclaimer.html
   Cache-Control: no-cache, no-store, must-revalidate
 /disclaimer
-  Cache-Control: no-cache, no-store, must-revalidate
-/fantasy.html
-  Cache-Control: no-cache, no-store, must-revalidate
-/fantasy
-  Cache-Control: no-cache, no-store, must-revalidate
-/fantasy-players.js
   Cache-Control: no-cache, no-store, must-revalidate
 
 # Apple app-site-association (Face ID/Touch ID sign-in on native). The file

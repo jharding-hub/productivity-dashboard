@@ -194,7 +194,7 @@ Instead the collection was removed. In two steps, same day:
 
 1. **Separated from the product.** Not in the iOS bundle (`centerpost-sync.sh` strips it and its 5
    assets every sync, hard-stopping if that fails), no link from the web app. Standalone unlisted
-   page at `centerpost.app/kids`, the `teacher.html` model.
+   page at `centerpost.app/kids`.
 2. **Cloud sync deleted.** ~316 lines of Firebase sync, the three Firebase SDK script tags, and
    `config.js` removed from the page. It writes nothing to `users/{uid}/data/kids`, holds no auth,
    and makes no data request. Cross-device is manual backup-file export/import.
@@ -421,7 +421,7 @@ Recording these so they don't get re-litigated:
   `src/components/*.jsx` for *therapy, therapist, treatment, clinical, diagnose, heal, cure,
   prescribe, patient* found **no violations in user-facing wellness copy**. The only hits are gym
   content about first-responder patient carries (`legacy.js:10184`, `:10206`, `:10547`), an
-  "Occupational Therapy" role option in the unrelated `teacher.html:671`, and one code comment
+  "Occupational Therapy" role option in the unrelated `teacher.html:671` (file since deleted), and one code comment
   mentioning DBT (`ToolKitPanel.jsx:77`). The product's positioning is already correct — the
   documents need to preserve it, not repair it.
 - **In-app account deletion:** exists, fails closed, idempotent, deletes Auth last

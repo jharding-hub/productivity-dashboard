@@ -9,7 +9,7 @@ Two repos:
 ## Architecture — read this before assuming anything
 - Before reading public/legacy.js, read docs/legacy-map.md and jump to the section; run `npm run map` after large edits.
 - Modular Vite/React build, BUT there are also standalone static HTML pages:
-  kids.html, howto.html, teacher.html, ops.html. These are NOT part of the
+  kids.html, howto.html, ops.html. These are NOT part of the
   React app and CANNOT read import.meta.env.
 - Shared config lives in a committed config.js holding PUBLIC keys only.
   Do NOT introduce .env / import.meta.env for shared config — the static

@@ -31,7 +31,7 @@ const CACHE_VERSION = 'centerpost-__COMMIT__';
 // precaching it -- and it is excluded from the native bundle entirely
 // (centerpost-sync.sh), where precaching a file that isn't there would be
 // pointless anyway. kids.html still works online at /kids.html; it just no
-// longer gets offline support from the main app's SW, the same as teacher.html.
+// longer gets offline support from the main app's SW.
 const PRECACHE_ASSETS = [
   './',
   './index.html',

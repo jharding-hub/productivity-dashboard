@@ -131,7 +131,7 @@ Firestore UID (`kids.html:4759`, `:4771`). It is a separate Firebase app instanc
 **Separated from the product, then fully decoupled — 2026-08-11.** Two steps, same day:
 
 1. Removed from the product: not in the iOS bundle at all (`centerpost-sync.sh` strips it and its 5
-   assets every sync), and no link from the web app — the `teacher.html` model, deployed but
+   assets every sync), and no link from the web app — deployed but
    unlisted at `centerpost.app/kids`.
 2. **Cloud sync removed entirely (closes G-06).** The ~316-line Firebase block, the Firebase SDK
    script tags, and `config.js` are gone from the page. It writes **nothing** to
