@@ -112,10 +112,6 @@
   Cache-Control: no-cache, no-store, must-revalidate
 /howto
   Cache-Control: no-cache, no-store, must-revalidate
-/architecture.html
-  Cache-Control: no-cache, no-store, must-revalidate
-/architecture
-  Cache-Control: no-cache, no-store, must-revalidate
 /privacy.html
   Cache-Control: no-cache, no-store, must-revalidate
 /privacy

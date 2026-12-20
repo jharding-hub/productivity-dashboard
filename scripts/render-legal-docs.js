@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // One-off build tool: renders the 5 public-facing docs in docs/legal/*.md into
 // static HTML pages in public/, matching the existing static-page pattern
-// (kids.html, howto.html, architecture.html) -- hand-committed, not part of
+// (kids.html, howto.html) -- hand-committed, not part of
 // the Vite/React build, no client-side router. Cloudflare Pages serves clean
 // URLs (/privacy -> privacy.html) automatically; no repo config needed for that.
 //

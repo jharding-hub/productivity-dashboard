@@ -414,5 +414,5 @@ On the iPhone app: connect the phone to the Mac, open Safari, menu Develop >
 - A "forget this device" button in the sync popover, so a dead old browser
   cannot block pruning forever.
 - Confirm whether the iPhone app is App Store as well as TestFlight (section 5).
-- public/architecture.html: no change needed. This is a rule inside the
+- docs/architecture.html: no change needed. This is a rule inside the
   existing sync module, not a new part of the system.
