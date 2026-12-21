@@ -12,8 +12,8 @@
 //       STALE-WHILE-REVALIDATE
 //       Cached copy served instantly for speed; cache is refreshed in
 //       the background for next time.
-//   - API calls (Firebase, Anthropic, Google OAuth):  PASS-THROUGH
-//       Never cached. Always go straight to network.
+//   - API calls (Firebase, Anthropic, Google OAuth, Centerpost Workers):
+//       PASS-THROUGH. Never cached. Always go straight to network.
 //
 // DEPLOY NOTE
 //   CACHE_VERSION is stamped automatically at build time from the git
@@ -57,7 +57,13 @@ const PASS_THROUGH_HOSTS = [
   'oauth2.googleapis.com',
   'www.googleapis.com',
   'accounts.google.com',
-  'apis.google.com'
+  'apis.google.com',
+  // Centerpost Workers (jarvis, guardian, sentinel, pulse). Their GET replies
+  // carry the owner's data and are fetched with a sign-in token: they must be
+  // live every time and must never sit in Cache Storage. Before 2026-12-20
+  // they fell through to stale-while-revalidate, so ops.html showed the
+  // previous load's numbers first.
+  'workers.dev'
 ];
 
 // Regex matching HTML/navigation request URLs
@@ -213,12 +219,16 @@ async function staleWhileRevalidate(req) {
     await cache.delete(req);
     cached = undefined;
   }
+  // If the network fails with nothing cached, answer with a real network-error
+  // Response: respondWith() needs a Response, and handing it undefined threw
+  // "Failed to convert value to 'Response'" on every offline miss. The page
+  // now sees an ordinary failed request, the same as with no service worker.
   const fetchPromise = fetch(req).then(response => {
     if (response && response.ok && !isPoisonedHTML(req, response)) {
       cache.put(req, response.clone()).catch(() => {});
     }
     return response;
-  }).catch(() => cached);
+  }).catch(() => cached || Response.error());
   // Serve from cache instantly; fetchPromise updates cache for next time
   return cached || fetchPromise;
 }
