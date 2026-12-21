@@ -5,7 +5,7 @@
   "main": "config.example.js",
   "scripts": {
     "dev": "vite",
-    "build": "vite build && npx esbuild dist/legacy.js --minify --outfile=dist/legacy.js --allow-overwrite && node scripts/stamp-sw.js",
+    "build": "vite build && npx esbuild dist/legacy.js --minify --outfile=dist/legacy.js --allow-overwrite && npx esbuild dist/assets/helpers-*.js --minify --outdir=dist/assets --allow-overwrite && node scripts/stamp-sw.js",
     "preview": "vite preview",
     "map": "node scripts/legacy-map.mjs",
     "arch": "open docs/architecture.html",

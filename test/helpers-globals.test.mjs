@@ -18,9 +18,11 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { JSDOM } from 'jsdom';
+import { helperRegion, joinHelpers, replaceHelperTags } from '../scripts/vite-helpers-plugin.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const indexHtml = readFileSync(join(root, 'index.html'), 'utf8');
+const readHelper = (p) => readFileSync(join(root, 'public', p), 'utf8');
 
 // The 9 helpers, in page order. config.js is not a helper; Firebase is a CDN
 // script; /src/ and /assets/ are Vite files.
@@ -39,13 +41,18 @@ function helperPaths(html) {
 const HELPERS = helperPaths(indexHtml);
 
 // Fresh window, helpers loaded in order. Returns the jsdom window.
-function loadHelpers() {
+//   'separate': one classic script per file, as `vite dev` loads them.
+//   'joined':   the single file the Step 2 build plugin emits.
+function loadHelpers(mode = 'separate') {
   const dom = new JSDOM('<!doctype html><html><body></body></html>', { runScripts: 'outside-only' });
-  for (const p of HELPERS) {
-    dom.window.eval(readFileSync(join(root, 'public', p), 'utf8'));
+  if (mode === 'joined') {
+    dom.window.eval(joinHelpers(helperRegion(indexHtml).paths, readHelper));
+  } else {
+    for (const p of HELPERS) dom.window.eval(readHelper(p));
   }
   return dom.window;
 }
+const MODES = ['separate', 'joined'];
 
 // Globals legacy.js relies on, by the file that defines them.
 const EXPECTED = {
@@ -68,8 +75,9 @@ test('index.html lists exactly the 9 helpers, in the expected order', () => {
   ]);
 });
 
-test('every helper hands legacy.js the names it relies on', () => {
-  const w = loadHelpers();
+for (const mode of MODES) {
+test(`[${mode}] every helper hands legacy.js the names it relies on`, () => {
+  const w = loadHelpers(mode);
   const missing = [];
   for (const [file, spec] of Object.entries(EXPECTED)) {
     for (const name of spec.window || []) {
@@ -83,12 +91,8 @@ test('every helper hands legacy.js the names it relies on', () => {
   assert.deepEqual(missing, [], `Missing globals: ${missing.join(', ')}`);
 });
 
-test('every name in EXPECTED belongs to a helper that index.html loads', () => {
-  assert.deepEqual(Object.keys(EXPECTED).sort(), [...HELPERS].sort());
-});
-
-test('_dateEditActive is a live bare global (legacy.js reads it directly)', () => {
-  const w = loadHelpers();
+test(`[${mode}] _dateEditActive is a live bare global (legacy.js reads it directly)`, () => {
+  const w = loadHelpers(mode);
   const doc = w.document;
 
   // Before any edit: readable, and null.
@@ -111,8 +115,8 @@ test('_dateEditActive is a live bare global (legacy.js reads it directly)', () =
   assert.equal(w.eval('_dateEditActive'), null, 'later script sees it cleared after commit');
 });
 
-test('a later script can also WRITE _dateEditActive and the helper sees it', () => {
-  const w = loadHelpers();
+test(`[${mode}] a later script can also WRITE _dateEditActive and the helper sees it`, () => {
+  const w = loadHelpers(mode);
   const c = w.document.createElement('div');
   c.id = 'panelX';
   const child = w.document.createElement('span');
@@ -124,4 +128,50 @@ test('a later script can also WRITE _dateEditActive and the helper sees it', () 
   assert.equal(w.eval('_isEditingInPanel')('panelX'), true, 'helper reads the value a later script wrote');
   w.eval('_dateEditActive = null');
   assert.equal(w.eval('_isEditingInPanel')('panelX'), false);
+});
+}
+
+test('every name in EXPECTED belongs to a helper that index.html loads', () => {
+  assert.deepEqual(Object.keys(EXPECTED).sort(), [...HELPERS].sort());
+});
+
+// ---- Step 2: the build-time join (scripts/vite-helpers-plugin.mjs) ----
+
+test('the helper markers wrap exactly the 9 helpers, in page order', () => {
+  assert.deepEqual(helperRegion(indexHtml).paths, HELPERS);
+});
+
+test('the joined file holds every helper once, in page order', () => {
+  const joined = joinHelpers(HELPERS, (p) => `/*FILE ${p}*/`);
+  const seen = [...joined.matchAll(/\/\*FILE ([^*]+)\*\//g)].map((m) => m[1]);
+  assert.deepEqual(seen, HELPERS);
+});
+
+test('joined and separate loading leave the same globals behind', () => {
+  // A joined file hoists function declarations across all 9 files, so a name
+  // declared in two helpers would resolve differently. Compare every global.
+  const baseline = new Set(Object.getOwnPropertyNames(new JSDOM('', { runScripts: 'outside-only' }).window));
+  const snapshot = (w) => {
+    const out = {};
+    for (const k of Object.getOwnPropertyNames(w)) {
+      if (baseline.has(k)) continue;
+      const v = w[k];
+      out[k] = typeof v === 'function' ? `fn:${v.toString()}` : typeof v;
+    }
+    return out;
+  };
+  assert.deepEqual(snapshot(loadHelpers('joined')), snapshot(loadHelpers('separate')));
+});
+
+test('the built page swaps the 9 tags for one helpers tag, in the same place', () => {
+  const built = replaceHelperTags(indexHtml, '/assets/helpers-abc12345.js');
+  const srcs = [...built.matchAll(/<script\b[^>]*?\ssrc\s*=\s*["']([^"']+)["']/gi)].map((m) => m[1]);
+  for (const p of HELPERS) assert.ok(!srcs.includes(p), `${p} tag is gone`);
+  assert.equal(srcs.filter((s) => s.startsWith('/assets/helpers-')).length, 1);
+  // Order kept: config.js, then helpers, then the Firebase CDN scripts.
+  const i = srcs.indexOf('/assets/helpers-abc12345.js');
+  assert.equal(srcs[i - 1], '/config.js');
+  assert.match(srcs[i + 1], /firebase-app-compat\.js$/);
+  assert.ok(!built.includes('helpers:start') && !built.includes('helpers:end'));
+  assert.match(built, /<script src="\/assets\/helpers-abc12345\.js" defer><\/script>/);
 });
