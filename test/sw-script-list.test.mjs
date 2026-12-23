@@ -70,7 +70,7 @@ test('self-check: the old seven-name list is flagged for exactly the files it mi
   const oldList = /\/(legacy|config|journal-crypto|quick-add-parser|sync-merge|date-utils|day-progress)\.js$/;
   assert.deepEqual(
     unmatched(indexHtml, oldList).sort(),
-    ['/argon2.min.js', '/csv-export.js', '/inline-edit.js', '/recurrence-engine.js']
+    ['/argon2.min.js', '/boot-guard.js', '/csv-export.js', '/inline-edit.js', '/recurrence-engine.js']
   );
 });
 

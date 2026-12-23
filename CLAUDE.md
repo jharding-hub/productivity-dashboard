@@ -74,7 +74,7 @@ Two repos:
 - Clean build artifacts:     make clean   -> rm -rf dist node_modules/.cache
 - vite.config.js `base` must stay correct or the deployed page renders blank
   (React never mounts). This has bitten me before.
-- Tests: 18 `npm run test:*` scripts. For anything without a test, also verify
+- Tests: 19 `npm run test:*` scripts. For anything without a test, also verify
   in the browser with `make dev`. Area each one covers:
   - test:sync — MANDATORY for any merge/tombstone change
   - test:sync-e2e — two-client sync (needs Firestore emulator)
@@ -94,6 +94,7 @@ Two repos:
   - test:sw — service worker fetch handling (pass-through, offline misses)
   - test:firebase-version — npm Firebase pin matches every CDN address
   - test:legacy-hash — hashed legacy.js name and its meta tag
+  - test:boot-guard — one reload when a build file fails mid-deploy
 
 ## Sync invariants — read before touching delete/complete or the merge
 - Deletion and completion are durable, SYNCED FACTS, never the mere absence of
@@ -158,6 +159,11 @@ Two repos:
   NEVER bump it by hand.
 - Why it exists: cache invalidation for non-hashed files (the standalone HTML
   pages, manifest, icons). Vite-hashed JS/CSS busts its own cache.
+- public/boot-guard.js loads first on index.html (outside the helpers
+  markers, fixed name) and reloads the page ONCE (max one per 60 s, via
+  sessionStorage) if a same-origin /assets/ file fails to load. Mid-deploy,
+  Cloudflare can pair an old page with the new build, and a missing asset
+  comes back as the HTML fallback, leaving a blank page.
 
 ## Security — prior API-key exposure, so be strict here
 - NEVER commit secrets. Only PUBLIC keys belong in config.js.

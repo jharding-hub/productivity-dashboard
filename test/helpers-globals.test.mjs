@@ -32,7 +32,7 @@ function helperPaths(html) {
     const p = m[1];
     if (/^https?:/.test(p)) continue;
     if (p.startsWith('/src/') || p.startsWith('/assets/')) continue;
-    if (p === '/config.js') continue;
+    if (p === '/config.js' || p === '/boot-guard.js') continue;
     out.push(p);
   }
   return out;
