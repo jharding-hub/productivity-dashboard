@@ -59,7 +59,12 @@ export default function App() {
     });
 
     const script = document.createElement('script');
-    script.src = '/legacy.js';
+    // The built page names the hashed copy (assets/legacy-<hash>.js) in a
+    // <meta> tag, written by scripts/vite-helpers-plugin.mjs, so this page
+    // always runs the legacy.js built with it. `vite dev` has no tag and
+    // loads /legacy.js straight from public/.
+    const legacyMeta = document.querySelector('meta[name="centerpost-legacy-src"]');
+    script.src = (legacyMeta && legacyMeta.content) || '/legacy.js';
     script.onload = () => {
       const origOpen = window.openPanelOverlay;
       window.openPanelOverlay = function(panelKey) {

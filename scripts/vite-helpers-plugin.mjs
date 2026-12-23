@@ -11,8 +11,20 @@
 // node tests and public/sw.js are unchanged. The 9 source files are still
 // copied to dist/ as before (old tabs and dev still load them by name).
 //
-// package.json's build script minifies the emitted file afterwards, the same
-// way it minifies legacy.js.
+// Step 6 (same plugin): public/legacy.js is also emitted as
+// assets/legacy-<hash>.js, and the BUILT index.html gets
+//   <meta name="centerpost-legacy-src" content="/assets/legacy-<hash>.js">
+// src/App.jsx reads that tag to load legacy.js, and falls back to /legacy.js
+// when it is missing (`vite dev`). A hashed name that the network-first HTML
+// points at means a fresh page can no longer run an old legacy.js (the
+// cc0eee5 kind of version mix). public/legacy.js stays where it is, so
+// `npm run map` and docs/legacy-map.md are unchanged, and dist/legacy.js is
+// still copied for old open tabs that ask for /legacy.js by name.
+// A <meta> tag, not an inline script, so it keeps working even if
+// 'unsafe-inline' is ever dropped from script-src.
+//
+// package.json's build script minifies both emitted files afterwards, the
+// same way it minifies dist/legacy.js.
 
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -20,6 +32,20 @@ import { join } from 'node:path';
 
 export const START = '<!-- helpers:start -->';
 export const END = '<!-- helpers:end -->';
+export const LEGACY_META = 'centerpost-legacy-src';
+
+// assets/<prefix>-<first 8 hex of sha256(source)>.js
+export function hashedName(prefix, source) {
+  return `assets/${prefix}-${createHash('sha256').update(source).digest('hex').slice(0, 8)}.js`;
+}
+
+// The built page: one <meta> naming the hashed legacy.js, just before </head>.
+export function addLegacyMeta(html, src) {
+  if (html.includes(`name="${LEGACY_META}"`)) throw new Error('helpers plugin: legacy meta tag is already in index.html');
+  const i = html.indexOf('</head>');
+  if (i < 0) throw new Error('helpers plugin: no </head> in index.html');
+  return `${html.slice(0, i)}<meta name="${LEGACY_META}" content="${src}">\n${html.slice(i)}`;
+}
 
 const TAG = /<script\b[^>]*?\ssrc\s*=\s*["']([^"']+)["'][^>]*>\s*<\/script>/gi;
 
@@ -62,6 +88,7 @@ export default function helpersPlugin() {
   let publicDir;
   let base;
   let joined = null; // { paths, source, fileName }
+  let legacyFile = null; // assets/legacy-<hash>.js
 
   return {
     name: 'centerpost-helpers-join',
@@ -77,10 +104,13 @@ export default function helpersPlugin() {
       const html = readFileSync(join(root, 'index.html'), 'utf8');
       const { paths } = helperRegion(html);
       const source = joinHelpers(paths, (p) => readFileSync(join(publicDir, p), 'utf8'));
-      const hash = createHash('sha256').update(source).digest('hex').slice(0, 8);
-      const fileName = `assets/helpers-${hash}.js`;
+      const fileName = hashedName('helpers', source);
       this.emitFile({ type: 'asset', fileName, source });
       joined = { paths, source, fileName };
+
+      const legacySource = readFileSync(join(publicDir, 'legacy.js'), 'utf8');
+      legacyFile = hashedName('legacy', legacySource);
+      this.emitFile({ type: 'asset', fileName: legacyFile, source: legacySource });
     },
 
     transformIndexHtml: {
@@ -93,7 +123,7 @@ export default function helpersPlugin() {
         if (paths.join('\n') !== joined.paths.join('\n')) {
           throw new Error(`helpers plugin: ${ctx.filename} helper tags changed during the build`);
         }
-        return replaceHelperTags(html, `${base}${joined.fileName}`);
+        return addLegacyMeta(replaceHelperTags(html, `${base}${joined.fileName}`), `${base}${legacyFile}`);
       },
     },
   };

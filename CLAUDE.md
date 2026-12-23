@@ -41,11 +41,21 @@ Two repos:
 ## Build / test / deploy
 - Dev server (Vite + HMR):  make dev     -> npx vite
 - Production build:          make build   -> npm run build (vite build, then
-  esbuild-minify dist/legacy.js, then scripts/stamp-sw.js stamps the SW
-  version from the git short hash; outputs to dist/)
+  esbuild-minify dist/legacy.js and the two hashed files below, then
+  scripts/stamp-sw.js stamps the SW version from the git short hash; outputs
+  to dist/)
+- scripts/vite-helpers-plugin.mjs (build only) joins the 9 helper scripts
+  into assets/helpers-<hash>.js and emits public/legacy.js as
+  assets/legacy-<hash>.js. The built index.html names that file in
+  `<meta name="centerpost-legacy-src">`; src/App.jsx loads it from there and
+  falls back to /legacy.js in `make dev`. Edit public/legacy.js as before.
+- Firebase (compat API) comes from npm for the app page
+  (src/firebase-global.js, pinned exactly in package.json). kids, ops and
+  panels still load it from the CDN at that same version;
+  test/firebase-version.test.mjs fails if they drift.
 - Deploy to production:      git push origin main. Cloudflare Pages is
   git-integrated — every push to main auto-builds (npm run build: vite build,
-  esbuild-minify legacy.js, then scripts/stamp-sw.js stamps the SW version
+  esbuild-minify the legacy and helpers files, then scripts/stamp-sw.js stamps the SW version
   from the git short hash, which resolves in CF's build env) and publishes.
   There is NO separate deploy command. Production host = Cloudflare Pages (cut
   over from GitHub Pages 2026-07), custom domain centerpost.app. public/_headers
@@ -60,7 +70,7 @@ Two repos:
 - Clean build artifacts:     make clean   -> rm -rf dist node_modules/.cache
 - vite.config.js `base` must stay correct or the deployed page renders blank
   (React never mounts). This has bitten me before.
-- Tests: 13 `npm run test:*` scripts. For anything without a test, also verify
+- Tests: 18 `npm run test:*` scripts. For anything without a test, also verify
   in the browser with `make dev`. Area each one covers:
   - test:sync — MANDATORY for any merge/tombstone change
   - test:sync-e2e — two-client sync (needs Firestore emulator)
@@ -75,6 +85,11 @@ Two repos:
   - test:banner-done — banner done state
   - test:journal — journal encryption
   - test:undef — undefined setters
+  - test:sw-script — every same-origin script in index.html is network-first in sw.js
+  - test:helpers — helper globals, separate and joined (build plugin)
+  - test:sw — service worker fetch handling (pass-through, offline misses)
+  - test:firebase-version — npm Firebase pin matches every CDN address
+  - test:legacy-hash — hashed legacy.js name and its meta tag
 
 ## Sync invariants — read before touching delete/complete or the merge
 - Deletion and completion are durable, SYNCED FACTS, never the mere absence of

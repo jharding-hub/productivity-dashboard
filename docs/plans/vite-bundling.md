@@ -1,8 +1,10 @@
 # Plan: move helper scripts and Firebase into the Vite build
 
-Status (2026-12-23): IN PROGRESS. Step 1 (df6490a), Step 2 (4c3b84c) and
-Step 3 (26d8111, Firebase 12.19.0) are shipped and checked live. Step 4 is
-being built. Steps 5 and 6 are not started.
+Status (2026-12-23): IN PROGRESS. Step 1 (df6490a), Step 2 (4c3b84c),
+Step 3 (26d8111, Firebase 12.19.0) and Step 4 (15236f5, Firebase from npm)
+are shipped and checked live on the web; Step 4 reaches the iPhone with the
+next TestFlight build. Step 6 is being built. Step 5 (optional) is not
+started.
 
 Goal: decide whether and how to move the web app's helper scripts and the
 Firebase SDK from separately loaded `<script>` tags into the Vite build, so
@@ -403,6 +405,12 @@ Model notes: "Sonnet 5.5 / medium" suits mechanical edits with a clear spec.
   The plugin writes that URL into the built index.html, for example as
   `window.__LEGACY_SRC`. `src/App.jsx` loads `window.__LEGACY_SRC` and falls
   back to `/legacy.js` when it is missing (in `vite dev`).
+  - As built (2026-12-23): a `<meta name="centerpost-legacy-src">` tag
+    instead of an inline `window.__LEGACY_SRC` script, so it keeps working
+    if 'unsafe-inline' is ever dropped from script-src. The separate minify
+    of `dist/legacy.js` is KEPT (old open tabs still load /legacy.js by
+    name); the hashed copy gets its own minify line. A search of legacy.js
+    found no code that refers to its own path (all 10 hits are comments).
 - Files: the Step 2 plugin file, `src/App.jsx` (the one `script.src` line),
   `package.json` (drop the separate esbuild minify of `dist/legacy.js` from
   `build`), and a test that the built index.html names an existing
@@ -426,6 +434,9 @@ Model notes: "Sonnet 5.5 / medium" suits mechanical edits with a clear spec.
   7. On a preview or branch deploy (Sentry is silent on localhost), confirm
      an error thrown in legacy.js still reaches Sentry, now under the
      `legacy-<hash>.js` file name.
+     Replaced 2026-12-23 (Joe, option A): there is no branch deploy (main
+     only), so after the push Joe checks that the next real legacy.js error
+     in Sentry shows the `legacy-<hash>.js` file name.
 - Roll back: `git revert`, then push. Native: a new TestFlight build.
 
 Not planned: Firebase modular, and building kids/ops/panels with Vite. See

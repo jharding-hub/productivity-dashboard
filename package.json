@@ -5,12 +5,12 @@
   "main": "config.example.js",
   "scripts": {
     "dev": "vite",
-    "build": "vite build && npx esbuild dist/legacy.js --minify --outfile=dist/legacy.js --allow-overwrite && npx esbuild dist/assets/helpers-*.js --minify --outdir=dist/assets --allow-overwrite && node scripts/stamp-sw.js",
+    "build": "vite build && npx esbuild dist/legacy.js --minify --outfile=dist/legacy.js --allow-overwrite && npx esbuild dist/assets/helpers-*.js --minify --outdir=dist/assets --allow-overwrite && npx esbuild dist/assets/legacy-*.js --minify --outdir=dist/assets --allow-overwrite && node scripts/stamp-sw.js",
     "preview": "vite preview",
     "map": "node scripts/legacy-map.mjs",
     "arch": "open docs/architecture.html",
     "deploy": "npm run build && gh-pages -d dist -b gh-pages --dotfiles",
-    "test": "node --test test/sync-merge.test.mjs test/inline-edit.test.mjs test/quick-add-parser.test.mjs test/recurrence-engine.test.mjs test/project-palette.test.mjs test/sky-banner.test.mjs test/banner-window.test.mjs test/journal-crypto.test.mjs test/banner-done.test.mjs test/undef-setters.test.mjs test/sw-script-list.test.mjs test/helpers-globals.test.mjs test/sw-fetch.test.mjs test/firebase-version.test.mjs",
+    "test": "node --test test/sync-merge.test.mjs test/inline-edit.test.mjs test/quick-add-parser.test.mjs test/recurrence-engine.test.mjs test/project-palette.test.mjs test/sky-banner.test.mjs test/banner-window.test.mjs test/journal-crypto.test.mjs test/banner-done.test.mjs test/undef-setters.test.mjs test/sw-script-list.test.mjs test/helpers-globals.test.mjs test/sw-fetch.test.mjs test/firebase-version.test.mjs test/legacy-hash.test.mjs",
     "test:rules": "firebase emulators:exec --only firestore --project demo-centerpost \"node --test test/firestore.rules.test.mjs\"",
     "test:sync": "node --test test/sync-merge.test.mjs",
     "test:inline": "node --test test/inline-edit.test.mjs",
@@ -27,7 +27,8 @@
     "test:sw-script": "node --test test/sw-script-list.test.mjs",
     "test:helpers": "node --test test/helpers-globals.test.mjs",
     "test:sw": "node --test test/sw-fetch.test.mjs",
-    "test:firebase-version": "node --test test/firebase-version.test.mjs"
+    "test:firebase-version": "node --test test/firebase-version.test.mjs",
+    "test:legacy-hash": "node --test test/legacy-hash.test.mjs"
   },
   "repository": {
     "type": "git",
