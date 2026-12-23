@@ -25,6 +25,19 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     sourcemap: uploadToSentry ? 'hidden' : false,
+    // Firebase (from src/firebase-global.js) in its own assets/firebase-<hash>.js,
+    // so a React-only change does not make phones download it again.
+    // Vite 8 / Rolldown names: rolldownOptions + output.codeSplitting
+    // (rollupOptions and manualChunks are deprecated there).
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: 'firebase', test: /node_modules[\\/](firebase|@firebase|idb)[\\/]/ },
+          ],
+        },
+      },
+    },
   },
   server: {
     open: '/',

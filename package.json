@@ -10,7 +10,7 @@
     "map": "node scripts/legacy-map.mjs",
     "arch": "open docs/architecture.html",
     "deploy": "npm run build && gh-pages -d dist -b gh-pages --dotfiles",
-    "test": "node --test test/sync-merge.test.mjs test/inline-edit.test.mjs test/quick-add-parser.test.mjs test/recurrence-engine.test.mjs test/project-palette.test.mjs test/sky-banner.test.mjs test/banner-window.test.mjs test/journal-crypto.test.mjs test/banner-done.test.mjs test/undef-setters.test.mjs test/sw-script-list.test.mjs test/helpers-globals.test.mjs test/sw-fetch.test.mjs",
+    "test": "node --test test/sync-merge.test.mjs test/inline-edit.test.mjs test/quick-add-parser.test.mjs test/recurrence-engine.test.mjs test/project-palette.test.mjs test/sky-banner.test.mjs test/banner-window.test.mjs test/journal-crypto.test.mjs test/banner-done.test.mjs test/undef-setters.test.mjs test/sw-script-list.test.mjs test/helpers-globals.test.mjs test/sw-fetch.test.mjs test/firebase-version.test.mjs",
     "test:rules": "firebase emulators:exec --only firestore --project demo-centerpost \"node --test test/firestore.rules.test.mjs\"",
     "test:sync": "node --test test/sync-merge.test.mjs",
     "test:inline": "node --test test/inline-edit.test.mjs",
@@ -26,7 +26,8 @@
     "test:undef": "node --test test/undef-setters.test.mjs",
     "test:sw-script": "node --test test/sw-script-list.test.mjs",
     "test:helpers": "node --test test/helpers-globals.test.mjs",
-    "test:sw": "node --test test/sw-fetch.test.mjs"
+    "test:sw": "node --test test/sw-fetch.test.mjs",
+    "test:firebase-version": "node --test test/firebase-version.test.mjs"
   },
   "repository": {
     "type": "git",
@@ -44,7 +45,6 @@
     "@firebase/rules-unit-testing": "^5.0.1",
     "@sentry/vite-plugin": "^5.3.0",
     "@vitejs/plugin-react": "^6.0.2",
-    "firebase": "^12.15.0",
     "firebase-admin": "^14.1.0",
     "firebase-tools": "^15.22.4",
     "gh-pages": "^6.3.0",
@@ -53,6 +53,7 @@
   },
   "dependencies": {
     "@sentry/react": "^10.63.0",
+    "firebase": "12.19.0",
     "react": "^19.2.7",
     "react-dom": "^19.2.7"
   }

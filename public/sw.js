@@ -40,9 +40,12 @@ const PRECACHE_ASSETS = [
   './howto',
   'https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.0.0/dist/tabler-icons.min.css',
   'https://fonts.googleapis.com/css2?family=DM+Sans:ital,wght@0,400;0,500;0,600;0,700&family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;0,9..144,700;1,9..144,400&display=swap',
+  // The app page bundles Firebase from npm (src/firebase-global.js, Step 4 of
+  // docs/plans/vite-bundling.md). ops, kids and panels still load app + auth
+  // from the CDN, so those two stay precached. No page loads firestore-compat
+  // from the CDN any more, so it is no longer precached.
   'https://www.gstatic.com/firebasejs/12.19.0/firebase-app-compat.js',
-  'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth-compat.js',
-  'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore-compat.js'
+  'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth-compat.js'
 ];
 
 // Hosts that should always go straight to the network (no caching).

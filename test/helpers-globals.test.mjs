@@ -168,10 +168,11 @@ test('the built page swaps the 9 tags for one helpers tag, in the same place', (
   const srcs = [...built.matchAll(/<script\b[^>]*?\ssrc\s*=\s*["']([^"']+)["']/gi)].map((m) => m[1]);
   for (const p of HELPERS) assert.ok(!srcs.includes(p), `${p} tag is gone`);
   assert.equal(srcs.filter((s) => s.startsWith('/assets/helpers-')).length, 1);
-  // Order kept: config.js, then helpers, then the Firebase CDN scripts.
+  // Order kept: config.js, then helpers, then the React entry (which imports
+  // Firebase first since Step 4; there are no Firebase CDN tags any more).
   const i = srcs.indexOf('/assets/helpers-abc12345.js');
   assert.equal(srcs[i - 1], '/config.js');
-  assert.match(srcs[i + 1], /firebase-app-compat\.js$/);
+  assert.equal(srcs[i + 1], '/src/main.jsx');
   assert.ok(!built.includes('helpers:start') && !built.includes('helpers:end'));
   assert.match(built, /<script src="\/assets\/helpers-abc12345\.js" defer><\/script>/);
 });

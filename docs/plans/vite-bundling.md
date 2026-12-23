@@ -1,7 +1,8 @@
 # Plan: move helper scripts and Firebase into the Vite build
 
-Status: PLAN ONLY (Step 35, 2026-12-20). Nothing in this file has been built.
-All 8 questions in section 7 are answered; the plan is ready for Step 1.
+Status (2026-12-23): IN PROGRESS. Step 1 (df6490a), Step 2 (4c3b84c) and
+Step 3 (26d8111, Firebase 12.19.0) are shipped and checked live. Step 4 is
+being built. Steps 5 and 6 are not started.
 
 Goal: decide whether and how to move the web app's helper scripts and the
 Firebase SDK from separately loaded `<script>` tags into the Vite build, so
@@ -331,9 +332,16 @@ Model notes: "Sonnet 5.5 / medium" suits mechanical edits with a clear spec.
 - Model: Opus 5.5, effort high.
 - Files: new `src/firebase-global.js`, `src/main.jsx` (one import line at the
   top), `index.html` (remove 3 tags and the gstatic preconnect),
-  `vite.config.js` (`manualChunks` for Firebase), `public/sw.js` (drop the
+  `vite.config.js` (a `firebase` group for Firebase), `public/sw.js` (drop the
   firestore-compat URL from `PRECACHE_ASSETS`; keep app and auth, which ops
   still uses).
+  - Vite 8 note (2026-12-23): Vite 8 builds with Rolldown, where
+    `rollupOptions` and `manualChunks` are deprecated. The setting is
+    `build.rolldownOptions.output.codeSplitting.groups`.
+  - Also (2026-12-23): firebase moves to `dependencies`, pinned to the exact
+    version (12.19.0), and `test/firebase-version.test.mjs` checks that every
+    CDN address in kids, ops, panels and sw.js uses that same version
+    (question 3's follow-on).
 - Test: the same smoke list as step 2, dev account only. Also confirm in the
   Network tab that nothing loads from www.gstatic.com on the app page. Record
   the gzip size of the Firebase chunk.
@@ -342,7 +350,16 @@ Model notes: "Sonnet 5.5 / medium" suits mechanical edits with a clear spec.
      account. In Chrome DevTools, open the Performance tab, set Network to
      "Fast 4G", and record a reload. Note when the app first appears.
      Repeat 3 times and use the middle number.
+     Measured 2026-12-23 (FCP, Fast 4G, build e359ddc): 324.96, 128.50,
+     174.28 ms. BEFORE = 174.28 ms, so AFTER may be at most 474.28 ms. Run 1
+     was a first load; do one plain reload before the 3 AFTER runs.
   2. AFTER this step: the same, on the same Mac and network.
+     Measured 2026-12-23 (FCP, Fast 4G, Step 4 build): 286.16, 96.78,
+     99.05 ms. AFTER = 99.05 ms, 75.23 ms FASTER than BEFORE: passes. Both
+     sets were repeat loads (files already in the service worker cache), so
+     they compare like with like but do not measure a phone's first visit.
+     Firebase chunk: 732.32 kB raw, 215.68 kB gzip (the 3 CDN files were
+     213.4 kB gzip together).
   3. If AFTER is at most 300 ms later than BEFORE, the step passes.
   4. If it is more than 300 ms later, add `<link rel="modulepreload">` for
      the Firebase chunk and measure again.
