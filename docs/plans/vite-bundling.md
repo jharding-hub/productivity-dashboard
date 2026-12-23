@@ -1,10 +1,12 @@
 # Plan: move helper scripts and Firebase into the Vite build
 
-Status (2026-12-23): IN PROGRESS. Step 1 (df6490a), Step 2 (4c3b84c),
-Step 3 (26d8111, Firebase 12.19.0) and Step 4 (15236f5, Firebase from npm)
-are shipped and checked live on the web; Step 4 reaches the iPhone with the
-next TestFlight build. Step 6 is being built. Step 5 (optional) is not
-started.
+Status (2026-12-23): REQUIRED STEPS DONE. Step 1 (df6490a), Step 2
+(4c3b84c), Step 3 (26d8111, Firebase 12.19.0), Step 4 (15236f5, Firebase
+from npm) and Step 6 (0af7668, hashed legacy.js) are shipped and checked live
+on the web, and passed the phone test on TestFlight (see Step 4). Also
+shipped alongside: e359ddc (sw.js Workers pass-through), 3937488 (grpc-js
+override for the npm audit), 2f863a9 (boot-guard.js reload on a mid-deploy
+blank page). Step 5 (optional) is not started.
 
 Goal: decide whether and how to move the web app's helper scripts and the
 Firebase SDK from separately loaded `<script>` tags into the Vite build, so
@@ -384,6 +386,14 @@ Model notes: "Sonnet 5.5 / medium" suits mechanical edits with a clear spec.
   this step, the app should get past loading Firebase. Whether your tasks
   then show offline depends on legacy.js's own storage, which this plan does
   not change.
+  - RESULT (2026-12-23, Joe): both runs PASSED. Run 1, the TestFlight build
+    before Step 4: everything stayed on screen offline, no problems. Run 2,
+    the first TestFlight build with Steps 2 to 6 and boot-guard.js (synced
+    from 2f863a9): the same offline result, and with signal, add task,
+    quick-add with a date, inline edit in Today and Everything, journal
+    unlock and the day banner all worked. The baseline did NOT fail, so the
+    old build already survived an offline cold start; this test does not
+    show whether a service worker runs in the app.
 - Roll back: `git revert`, then push. Native: a new TestFlight build.
 
 **Step 5 (optional): integrity hashes for what stays on a CDN**
@@ -502,6 +512,8 @@ the questions.
    only under that setup. The native copy of legacy.js does contain service
    worker code, so the app tries to register one. Its failure handling could
    not be read. Confirm on the phone with the Step 4 phone test.
+   Phone test 2026-12-23: offline cold start worked on both the old and new
+   builds, so the question stays open but no longer blocks anything.
 6. ANSWERED (2026-12-20): sign-in tests say "your dev account". No address
    is written into any file.
 7. ANSWERED (2026-12-20): at most 300 ms later. See the Step 4 first-paint
