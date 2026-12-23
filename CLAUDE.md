@@ -53,6 +53,10 @@ Two repos:
   (src/firebase-global.js, pinned exactly in package.json). kids, ops and
   panels still load it from the CDN at that same version;
   test/firebase-version.test.mjs fails if they drift.
+  package.json "overrides" forces @grpc/grpc-js 1.14.7 under
+  @firebase/firestore (two high-sev advisories in 1.9.x, which broke the CI
+  npm audit). gRPC is Node-only, never in the browser bundle. Remove the
+  override when Firebase moves to 13.5.1 or later.
 - Deploy to production:      git push origin main. Cloudflare Pages is
   git-integrated — every push to main auto-builds (npm run build: vite build,
   esbuild-minify the legacy and helpers files, then scripts/stamp-sw.js stamps the SW version
