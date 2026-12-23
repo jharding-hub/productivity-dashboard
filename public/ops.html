@@ -1392,7 +1392,7 @@ function renderAnalytics(d) {
     </div>
     <div class="an-stat" style="--c:var(--amber)">
       <div class="an-stat-label">TOP FEATURE</div>
-      <div class="an-stat-val sm">${d.topPanel || d.topTool || '—'}</div>
+      <div class="an-stat-val sm">${escHtml(d.topPanel || d.topTool || '—')}</div>
       <div class="an-stat-hint">most opened</div>
     </div>
   </div>`;
@@ -1418,7 +1418,7 @@ function renderAnalytics(d) {
       const used  = p.count > 0;
       const color = used ? 'var(--cyan)' : 'rgba(58,98,130,.5)';
       html += `<div class="an-pc${used?'':' unused'}">
-        <div class="an-pc-name">${name}</div>
+        <div class="an-pc-name">${escHtml(name)}</div>
         <div class="an-pc-count" style="color:${color}">${p.count}</div>
         <div class="an-pc-bar">${pctBar(p.count, maxP, color)}</div>
         <div class="an-pc-badge ${used?'on':'off'}">${used?'● ACTIVE':'○ UNUSED'}</div>
@@ -1445,7 +1445,7 @@ function renderAnalytics(d) {
       const color = used ? 'var(--gold)' : 'rgba(58,98,130,.4)';
       const w     = maxT > 0 ? Math.round(t.count / maxT * 100) : 0;
       html += `<div class="an-tool-row${used?'':' an-tool-zero'}">
-        <div class="an-tool-nm">${name}</div>
+        <div class="an-tool-nm">${escHtml(name)}</div>
         <div class="an-tool-bg"><div class="an-tool-fill" style="width:${w}%;background:${color}"></div></div>
         <div class="an-tool-ct">${t.count}</div>
       </div>`;
@@ -1528,8 +1528,8 @@ Return ONLY a raw JSON array (no markdown). Each object must have:
     if (!el) return;
     el.innerHTML = insights.slice(0, 3).map(ins => `
       <div class="an-ic">
-        <div class="an-ic-tag">⬡ ${(ins.tag||'INSIGHT').toUpperCase()}</div>
-        <div class="an-ic-text">${ins.text || ''}</div>
+        <div class="an-ic-tag">⬡ ${escHtml(String(ins.tag||'INSIGHT').toUpperCase())}</div>
+        <div class="an-ic-text">${escHtml(ins.text || '')}</div>
       </div>`).join('');
   } catch(e) {
     const el = document.getElementById('an-insights');
