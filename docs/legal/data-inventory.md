@@ -175,26 +175,33 @@ but this must be described explicitly, not omitted. See COMPLIANCE-GAPS.md **G-0
 
 ### 1.7 Cloudflare Worker KV (`ANALYTICS_KV`, bound to `centerpost-jarvis`)
 
-| Key | Contents | TTL |
-|---|---|---|
-| `rl:{uid}` | Rate-limit bucket, 20 req / 60s | 600s (`jarvis-worker.js:203`) |
-| `aiq:{uid}:{date}` | Daily AI quota counter | 120s bucket / 48h counter (`:61`, `:228`) |
-| `tier:{uid}` | Tier registry — server-side truth | **No TTL — persistent** (`:798`) |
-| `aispend:{YYYY-MM-DD}` | Aggregate AI spend, fractional cents | 90 days (`:964`) |
-| `sec:req:{date}` | Per-UID daily request counts | 48h (`:1051`) |
-| `sec:auth401:{date}` | **IP address** → failed-auth count | 48h (`:916`) |
-| `sec:rl429:{date}` | Per-UID rate-limit-hit counts | 48h (`:927`) |
-| `sec:inputs:{date}` | **`{uid, text (first 200 chars of the user's prompt), ts}`**, last 1000/day | 48h (`:1063`–`:1067`) |
-| `ana:{date}` | `{type, id, name, ts}` feature-usage events. **No longer written since 2026-12-23** (replaced by D1, below) | 35 days; the last one expires 2027-01-28 |
+Checked against the jarvis code on 2026-12-24.
+
+| Key | Contents | TTL | Written by |
+|---|---|---|---|
+| `rl:{uid}` | Rate-limit bucket, 20 req / 60s | 120s | `lib/rate-limit.js` |
+| `walogin:{ip}`, `acctexists:{ip}`, `wlrate:{ip}`, `surate:{ip}`, `opsspeak:{ip}` | Per-**IP address** rate-limit buckets | 10 min to 2 hours | `lib/rate-limit.js` |
+| `aiq:{uid}:{date}` | Daily AI quota counter | 48h | `routes/ai.js` |
+| `tier:{uid}` | Tier registry — server-side truth | **No TTL — persistent** | `routes/admin.js` |
+| `disabled:{uid}` | Time the account was disabled | No TTL when an admin disables; 2 hours when set during account delete | `routes/admin.js`, `routes/account.js` |
+| `waitlist:{email}` | **Email address** and time joined | **No TTL — persistent** | `routes/public.js` |
+| `waRegChallenge:{uid}`, `waLoginChallenge:{id}` | One-time Touch ID challenge | 5 min | `webauthn.js` |
+| `aispend:{YYYY-MM-DD}` | Aggregate AI spend, fractional cents | 90 days | `lib/spend.js` |
+| `sec:req:{date}` | Per-UID daily request counts | 48h | `lib/security-log.js` |
+| `sec:auth401:{date}` | **IP address** → failed-auth count | 48h | `lib/security-log.js` |
+| `sec:rl429:{date}` | Per-UID rate-limit-hit counts | 48h | `lib/security-log.js` |
+| `sec:inputs:{date}` | `{uid, patterns, ts}`: which injection patterns matched, **never the prompt text**, last 1000/day | 48h | `lib/security-log.js` |
+| `ana:{date}` | `{type, id, name, ts}` feature-usage events. **No longer written since 2026-12-23** (replaced by D1, below) | 35 days; the last one expires 2027-01-28 | read by `lib/usage.js` |
 
 **Cloudflare D1** (`centerpost-usage`, bound to `centerpost-jarvis` as `USAGE_DB`, since 2026-12-23):
 table `usage_counts` holds `{day, type, id, n}`, one running count per feature per UTC day. `type` and
 `id` must be on a fixed list in `jarvis/lib/usage.js`. No user ID, IP address or free text is stored.
 Kept indefinitely; there is no expiry job.
 
-`sec:inputs` is the highest-risk store in the system. See §4 and COMPLIANCE-GAPS.md **G-01**.
+`sec:inputs` stopped storing prompt text on 2026-08-06. An entry is written only when a pattern
+matches.
 
-`sec:auth401` stores raw `CF-Connecting-IP` — personal data under GDPR.
+`sec:auth401` and the per-IP buckets store raw `CF-Connecting-IP` — personal data under GDPR.
 
 ### 1.8 iOS / watchOS / widget / share extension
 
@@ -238,7 +245,7 @@ Three Workers send mail via `https://api.sendgrid.com/v3/mail/send`:
 
 - **Pulse** — daily briefing emails to users (10:30 UTC). Body contains Dashboard Data.
 - **Guardian** — operator-only security sweep to Joe (10:15 UTC).
-- **Sentinel** — operator-only uptime alerts (also Twilio SMS).
+- **Sentinel** — operator-only uptime alerts, by email only (no SMS).
 
 **Open/click tracking: not disabled in code.** No `tracking_settings` object appears in any
 SendGrid payload, so whatever the SendGrid account default is, applies. **UNVERIFIED — Joe must
@@ -326,7 +333,7 @@ human review of user input and must be disclosed.
 | **SendGrid / Twilio (Twilio SendGrid)** | Recipient email addresses, email bodies containing Dashboard Data | Processor | Per SendGrid policy; tracking status **UNVERIFIED** | Twilio DPA — **UNVERIFIED** |
 | **Sentry** | Exception messages, stack traces, CSP reports. No bodies, no user info, no AI I/O | Processor | Per Sentry plan retention — **UNVERIFIED** | Sentry DPA — **UNVERIFIED** |
 | **Apple** | App Store transaction data, subscription status; HealthKit writes stay on-device/in the user's Health store | Apple's own terms | Apple policy | Apple DPLA |
-| **Twilio (SMS)** | Operator phone number only — no user data | Processor | Twilio policy | — |
+| **Twilio (SMS)** | Nothing — no code sends SMS (checked 2026-12-24) | Unused; secrets still set on jarvis and Sentinel | — | — |
 
 **No data is sold. No targeted advertising. No advertising SDK of any kind exists in the
 codebase** — grep-verified across web and iOS.
@@ -343,8 +350,8 @@ codebase** — grep-verified across web and iOS.
 - Journal entries — `journal` doc (encrypted at rest, §5)
 - HealthKit Mindful Minutes writes — in Apple Health, under the user's control
 - Child chore data including the "Take meds" item — `kids` doc
-- **Any Axis prompt text a user chooses to make health-related** — transits Anthropic, and up to
-  200 chars persists 48h in `sec:inputs`
+- **Any Axis prompt text a user chooses to make health-related** — transits Anthropic. It is not
+  stored in `sec:inputs`
 
 ### Personal but not sensitive
 Email address, Firebase UID, WebAuthn credential metadata, `createdAt`/`lastActive`, `invitedWith`,
@@ -381,7 +388,7 @@ idempotent and safe to retry. This is a well-built deletion path and satisfies A
 
 | Residue | Lifetime | Severity |
 |---|---|---|
-| `sec:inputs:{date}` — up to 200 chars of the user's prompts, keyed to their UID | Up to 48h after deletion | See G-01 |
+| `sec:inputs:{date}` — matched pattern names keyed to their UID, no prompt text | Up to 48h after deletion | Low |
 | `sec:req:{date}`, `sec:rl429:{date}` — UID-keyed counters | Up to 48h | Low |
 | `sec:auth401:{date}` — IP-keyed | Up to 48h | Low |
 | `ana:{date}` — feature-usage events (not UID-keyed), no longer written | Gone by 2027-01-28 | Low |
@@ -430,7 +437,6 @@ The privacy policy's retention section cannot be finalised without this number. 
 **May NOT claim without a code change first:**
 - "We honour Global Privacy Control" — no GPC handling exists (G-03)
 - "We do not track email opens" — not disabled in code (G-04)
-- "Your AI conversations are not retained by us" — 48h of prompt snippets are (G-01)
 - "Deleting your account removes all your data everywhere immediately" — see §5 residue
 - End-to-end encryption of anything — the journal PIN is an access control, not E2EE, and the
   code's own comments say so
