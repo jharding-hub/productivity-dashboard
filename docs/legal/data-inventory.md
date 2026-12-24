@@ -185,7 +185,12 @@ but this must be described explicitly, not omitted. See COMPLIANCE-GAPS.md **G-0
 | `sec:auth401:{date}` | **IP address** → failed-auth count | 48h (`:916`) |
 | `sec:rl429:{date}` | Per-UID rate-limit-hit counts | 48h (`:927`) |
 | `sec:inputs:{date}` | **`{uid, text (first 200 chars of the user's prompt), ts}`**, last 1000/day | 48h (`:1063`–`:1067`) |
-| `ana:{date}` | `{type, id, name, ts}` feature-usage events, last 2000/day | 35 days (`:832`) |
+| `ana:{date}` | `{type, id, name, ts}` feature-usage events. **No longer written since 2026-12-23** (replaced by D1, below) | 35 days; the last one expires 2027-01-28 |
+
+**Cloudflare D1** (`centerpost-usage`, bound to `centerpost-jarvis` as `USAGE_DB`, since 2026-12-23):
+table `usage_counts` holds `{day, type, id, n}`, one running count per feature per UTC day. `type` and
+`id` must be on a fixed list in `jarvis/lib/usage.js`. No user ID, IP address or free text is stored.
+Kept indefinitely; there is no expiry job.
 
 `sec:inputs` is the highest-risk store in the system. See §4 and COMPLIANCE-GAPS.md **G-01**.
 
@@ -379,7 +384,8 @@ idempotent and safe to retry. This is a well-built deletion path and satisfies A
 | `sec:inputs:{date}` — up to 200 chars of the user's prompts, keyed to their UID | Up to 48h after deletion | See G-01 |
 | `sec:req:{date}`, `sec:rl429:{date}` — UID-keyed counters | Up to 48h | Low |
 | `sec:auth401:{date}` — IP-keyed | Up to 48h | Low |
-| `ana:{date}` — feature-usage events (not UID-keyed) | Up to 35 days | Low |
+| `ana:{date}` — feature-usage events (not UID-keyed), no longer written | Gone by 2027-01-28 | Low |
+| D1 `usage_counts` — totals per feature per day, not linked to any user | Indefinite | None |
 | `aispend:{date}` — aggregate only | 90 days | None |
 | **localStorage on other devices the user signed in on** | Indefinite until that device is used again | See G-05 |
 | **Firestore backups / PITR** | **UNVERIFIED** | See G-02 |
@@ -400,7 +406,7 @@ The privacy policy's retention section cannot be finalised without this number. 
 | Data | Cap |
 |---|---|
 | Check-ins | 500 most recent (`CHECKIN_LOG_MAX`, `legacy.js:7081`) |
-| `ana:{date}` events | 2000/day |
+| D1 `usage_counts` | One row per feature per day, 29 features at most |
 | `sec:inputs` | 1000/day |
 | Kids state backups | 14 days |
 | Tombstones | **Grow-only — no expiry job built.** The 90-day Pulse purge described in CLAUDE.md is not implemented. |
