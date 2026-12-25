@@ -66,7 +66,10 @@ const PASS_THROUGH_HOSTS = [
   // live every time and must never sit in Cache Storage. Before 2026-12-20
   // they fell through to stale-while-revalidate, so ops.html showed the
   // previous load's numbers first.
-  'workers.dev'
+  'workers.dev',
+  // jarvis's own address. Keep this the full hostname: the rule matches part of
+  // a name, so 'centerpost.app' would switch off caching for the whole site.
+  'api.centerpost.app'
 ];
 
 // Regex matching HTML/navigation request URLs

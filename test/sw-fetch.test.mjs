@@ -81,6 +81,13 @@ test('a GET to a Centerpost Worker is not intercepted', async () => {
   assert.equal(sw.store.size, 0, 'nothing from a Worker is cached');
 });
 
+test('a GET to api.centerpost.app is not intercepted', async () => {
+  const sw = loadSW({ network: () => new Response('{}') });
+  const r = await dispatch(sw, 'https://api.centerpost.app/ops-analytics', '');
+  assert.equal(r.handled, false, 'api.centerpost.app must be pass-through');
+  assert.equal(sw.store.size, 0, 'nothing from jarvis is cached');
+});
+
 test('Firebase hosts are still not intercepted', async () => {
   const sw = loadSW();
   const r = await dispatch(sw, 'https://firestore.googleapis.com/v1/projects/x', '');
