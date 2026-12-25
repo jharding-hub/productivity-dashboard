@@ -1047,7 +1047,7 @@ function renderUsageChart() {
 // ════════════════════════════════════════════════════════════════════════
 // SECURITY SWEEP
 // ════════════════════════════════════════════════════════════════════════
-const SEC_ENDPOINT = JARVIS_PROXY_URL.replace('centerpost-jarvis','centerpost-guardian') + '/security-sweep-data';
+const SEC_ENDPOINT = 'https://centerpost-guardian.medicjth.workers.dev/security-sweep-data';
 const SEC_COLORS = { auth401:'#ef4444', rl429:'#f59e0b', req_volume:'#00d4ff', injection:'#a78bfa' };
 
 async function runSecSweep() {
