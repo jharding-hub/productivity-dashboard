@@ -963,6 +963,7 @@ body.cmd-palette-open .mobile-tab-bar{z-index:1150;}
     justify-content:flex-end !important;
     gap:14px !important;
     padding-right:14px !important;
+    padding-left:14px !important;
   }
   /* Row-2 inline title retired — the wordmark now sits on the bar itself. */
   .mobile-only-title{display:none !important;}
@@ -1845,6 +1846,9 @@ body.unlocked .date-editable{border-bottom-color:var(--border);}
 .jarvis-input{flex:1;background:var(--surface-raised);border:1px solid var(--border);border-radius:8px;padding:9px 14px;font-size:calc(13px * var(--type-scale,1));color:var(--text);outline:none;font-family:inherit;resize:none;line-height:1.4;max-height:90px;min-height:36px;overflow-y:auto;}
 .jarvis-input:focus{border-color:rgba(91,232,255,0.6);box-shadow:0 0 0 2px rgba(91,232,255,0.1);}
 .jarvis-input::placeholder{color:var(--text-faint);}
+/* iOS zooms the page when a focused text box is under 16px, and on the phone
+   that pushed Send and Settings off screen (2026-12-26). */
+@media(pointer:coarse){.jarvis-input{font-size:max(16px,calc(13px * var(--type-scale,1)));}}
 .jarvis-mic{background:none;border:1px solid var(--border);color:var(--text-dim);width:36px;height:36px;border-radius:50%;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:calc(15px * var(--type-scale,1));flex-shrink:0;transition:all 0.15s;align-self:flex-end;}
 .jarvis-mic:hover{border-color:rgba(91,232,255,0.6);color:#5be8ff;}
 .jarvis-mic.listening{background:rgba(229,57,53,0.15);border-color:#e53935;color:#e53935;animation:jarvis-mic-pulse 1s ease-in-out infinite;}
