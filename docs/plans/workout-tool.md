@@ -1,0 +1,207 @@
+# Workout tool and Personal Wellness panel
+
+Status: steps 1 and 2 of 10 done (2026-12-27). Next: step 3.
+
+This repo is public. Never put logged weights, reps, workout dates, health
+data, backups or keys in this file, in tests or in commits. Use made-up numbers.
+
+## How to work on this
+- One step at a time. Explain the step in plain English and wait for Joe's "go"
+  before editing.
+- One small commit per step. Joe pushes, and Joe ships the iPhone build.
+- Surgical edits only. Run the tests before each commit.
+- Anything called from an inline `onclick` / `oninput` must be global, not
+  inside `initApp()`.
+- The service worker version is stamped at build time. Never bump it by hand.
+- Bash commands that name `public/legacy.js` have been refused by the
+  cc-plugin-privacy plugin (likely because the waitlist contact email is in that
+  file). Use the Read and Edit tools for the file. Joe runs the syntax check:
+  `cd /Users/josephharding/dev/productivity-dashboard && node --check public/legacy.js && echo "syntax OK"`
+
+## Steps
+
+| Step | What | Model, effort | Status |
+|---|---|---|---|
+| 1 | Back up with Settings > Account & data > Export my data | Opus 5.6, low | Done |
+| 2 | Stop sync wiping completed workouts | Opus 5.6, medium | Done, `dee5067`, live on web |
+| 3 | Merge workout logs safely and keep every workout | Opus 5.6, high | Next |
+| 4 | Split the combined names | Sonnet 5.6, medium | |
+| 5 | Move the four sets of numbers | Opus 5.6, high | |
+| 6 | Equipment labels, "lb of help", "sec" | Sonnet 5.6, medium | |
+| 7 | Done button per set, start and end times | Opus 5.6, medium | |
+| 8 | Cardio entry | Opus 5.6, medium | |
+| 9 | Add the Personal Wellness panel with its Workout button | Opus 5.6, medium | |
+| 10 | Fill the panel with results | Opus 5.6, high | |
+
+Still owed on step 2: after Joe's next workout on the web app, read a new export
+and confirm `completedWorkouts` holds that record.
+
+## Decisions
+- Tool Kit > Workout keeps opening the workout entry screen. All logging stays
+  there. Personal Wellness is a separate panel that shows results and has a
+  button that opens Workout.
+- The entry screen keeps its format: day picker, style buttons, dropdown, dice,
+  How-to, "Last time" line, "= last" button, three set rows, "Workout Completed".
+- Each exercise shows one name with its equipment label. Each set row gains a
+  Done button at the end.
+- Lifting days get no start/end buttons: the first Done tap saves the start and
+  "Workout Completed" saves the end.
+
+## What the code does today
+Line numbers are from 2026-12-27. Re-check them with `docs/legacy-map.md`.
+- `WO_EXERCISES` (about 14338) is the exercise list. The programs and
+  `WO_TRACKS` follow, up to about 15134.
+- `state.workoutLog[exId]` = `{cur:[{w,r}x3], curDate, prev:[...], prevDate}`.
+  Only two sessions are kept. `_woEntry()` rolls `cur` into `prev` the first
+  time an entry is touched or rendered on a later day, and the older `prev` is
+  lost.
+- Some entries also carry an older single row, `{weight, reps, sets}`.
+  `_woEntry()` turns it into an undated `prev` when there is no newer data.
+- `incline_walk_a` / `incline_walk_b` are warm-up logs with `minutes` and
+  `incline`. They use `woLog()`, not set rows.
+- `workoutLog` is NOT in `public/sync-merge.js`. `load()` and the snapshot
+  listener spread the cloud copy over the local one, so the newer save replaces
+  the whole log. Two devices can lose each other's sets.
+- `completedWorkouts` is merged by id (`SYNC_UNION_ARRAYS`) and capped at 100.
+  Before step 2 its records had no id, so every sync emptied the list.
+  `workoutLifetimeCount` is separate and was not affected. The iPhone app
+  still writes records with no id until its next TestFlight build.
+- `completeWorkout()` runs on every click of the checkbox, so unticking also
+  counts a workout. Its `date` is the UTC day, which is wrong in the evening.
+  Neither is fixed yet. Step 8 needs "counts once".
+- `_renderExercise()` builds the combined name from the exercise plus its first
+  alternative.
+- Not yet searched: the rest of `legacy.js` for other code that reads
+  `workoutLog`. Do this before step 3.
+
+## Step 3: merge safely and keep every workout
+Goal: sets and times logged on two devices both survive, and no past session is
+overwritten again.
+- Suggested storage: a separate Firestore doc for history, like
+  `completedTasks`, because the dashboard doc has a 1 MiB limit. To be agreed
+  with Joe.
+- A new doc also needs: its local key in `UID_SCOPED_LS_PREFIXES` (legacy.js),
+  its name in `USER_DATA_DOCS` in centerpost-workers `jarvis/routes/account.js`
+  so account deletion removes it (a Worker deploy, by Joe), and
+  `docs/architecture.html` updated. The Firestore rules already cover
+  `users/{uid}/data/{doc}`.
+- New merge rules need cases in `test/sync-merge.test.mjs`.
+- Seed the history with the sessions already in `cur` and `prev`.
+- Ask Joe: older exports in Downloads may hold sessions that have since been
+  overwritten. They have not been opened.
+
+## Step 4: split the names
+Every entry becomes one exercise. The other exercise of each pair stays in the
+dropdown as its own choice. Keep the exercises, order, sets and rep ranges.
+
+These keep their numbers and only need a new label:
+
+| Today | New name | Equipment |
+|---|---|---|
+| Goblet Squat / DB Front Squat | Goblet squat | Dumbbell |
+| Chest-Supported DB Row / Seated Cable Row | Chest-supported row | Dumbbell |
+| DB Tricep Extension (Overhead) / Cable Pushdown (Rope) | Overhead triceps extension | Dumbbell |
+| Standing Calf Raise / Seated Calf Raise | Standing calf raise | Weight machine |
+| Plank / Side Plank | Plank | Bodyweight |
+| Kettlebell Swing / Romanian Deadlift (DB) | Kettlebell swing | Kettlebell |
+| Trap Bar Deadlift / Romanian Deadlift (DB) | Trap bar deadlift | Barbell |
+| Reverse Lunge (DB) / Weighted Step-Ups | Reverse lunge | Dumbbell |
+| Face Pull / Rear Delt Fly (DB) | Face pull | Cable machine |
+| DB Bicep Curl / Hammer Curl | Biceps curl | Dumbbell |
+| Dead Bug / Plank | Dead bug | Bodyweight |
+| KB Halo / Face Pull | Halo | Kettlebell |
+| KB Turkish Get-Up / KB Windmill | Turkish get-up | Kettlebell |
+| KB Clean & Press / DB Shoulder Press | Clean and press | Kettlebell |
+| KB Renegade Row / Single-Arm DB Row | Renegade row | Kettlebell |
+| KB Windmill / Lateral Lunge (DB) | Windmill | Kettlebell |
+| KB Gladiator / KB Turkish Get-Up | Gladiator | Kettlebell |
+| Farmer Carry / Suitcase Carry | Farmer carry | Dumbbell |
+
+27 more default exercises are not in these tables and most also show two names.
+Each gets its own name too.
+
+Shared entries: 23 of the 49 defaults appear on more than one day or style, so a
+label change shows everywhere. Reverse lunge and Standing calf raise are also in
+Bodyweight + HIIT, where "Dumbbell" and "Weight machine" would be wrong. Ask Joe.
+
+## Step 5: move the four sets of numbers
+
+| Numbers are under | Move to | Equipment |
+|---|---|---|
+| `db_bench` | Barbell bench press: relabel `smith_bench` as this | Barbell |
+| `db_shoulder_press` | Standing barbell shoulder press: new entry | Barbell |
+| `pullups` | Assisted pull-up: `assisted_pullup` exists | Weight machine |
+| `db_incline` | Incline press machine, both arms added: new entry | Weight machine |
+
+- These four become the default choices in their slots. All four old entries are
+  used in more than one day or style. Dumbbell bench, dumbbell shoulder press,
+  incline dumbbell press and regular pull-ups stay available with no numbers.
+- Conflict: `smith_bench` already has an older, undated set. Suggested, not yet
+  agreed: show the dated `db_bench` numbers and keep the Smith set in history
+  with no date. Overwrite nothing.
+- `assisted_pullup` had no entry in the backup, so nothing is in the way.
+- `smith_bench` has Smith machine how-to text that must change with the label.
+- The move must run once per account and be safe to repeat. An iPhone on the old
+  build can still log under the old ids.
+- Take a fresh export first.
+
+## Step 6: equipment labels
+- Six labels: Barbell, Dumbbell, Weight machine, Cable machine, Kettlebell,
+  Bodyweight. Show the label on each exercise and group the dropdown by it.
+- Label every exercise in the dropdowns. List the unsure ones for Joe.
+- Assisted pull-up runs backward: the weight is help, so lower is better. Label
+  the field "lb of help". When every set reaches the top of the rep range,
+  suggest less help. Trends and bests must treat lower as better.
+- Plank and farmer carry are timed: the second field says "sec", not "reps".
+- Plank times have been logged in the weight box. Ask Joe before moving them.
+
+## Step 7: set times
+- A Done button on each set saves the date and time in a standard format with
+  the time zone. Tapping again clears it.
+- Save the workout start and end (see Decisions).
+- Older sets have no times. Leave them blank. Never fill in a guess.
+- Ask Joe: some exercises call for 4 sets but the screen has 3 rows.
+
+## Step 8: cardio entry
+On Tuesday and Saturday, a Cardio type dropdown and fields replace the "Recovery
+Completed" checkbox:
+
+| Type | Fields |
+|---|---|
+| Treadmill incline walk (starts at 30, 12, 3) | Minutes, incline %, speed mph |
+| Weighted walk | Minutes, pack lb, distance mi |
+| Running | Minutes, distance mi, incline % |
+| Elliptical | Minutes, resistance, incline |
+| Step mill | Minutes, level, floors |
+| Spin bike | Minutes, resistance, cadence rpm |
+
+- Start and Finish buttons save the times. Finishing counts as one completed
+  workout, so the counter keeps working.
+- After the first entry, each type fills in with the last numbers.
+- Ask Joe whether Hike, Yoga / Mobility and 15-Min Mobility stay as they are.
+
+## Step 9: Personal Wellness panel
+- A new panel beside Projects, Tasks and Notes, on desktop and phone, with a
+  button that opens Workout.
+- Add it to `ALL_PANELS` and `MOBILE_PANELS` in legacy.js, and to
+  `src/app-body.html`. Check the phone pager rail too.
+- The panel id `wellness` is taken by the hidden Grounding Session, and there is
+  a separate Wellness Wheel. Use a different id.
+- New panels start hidden. Joe turns it on in Settings.
+- `public/health-privacy.html` says workout routines record exercise selections,
+  "not measurements about your" body. Check that wording with Joe.
+
+## Step 10: fill the panel
+Suggested start: workouts this week, last workout, strength trends (lower is
+better for assisted pull-up) and cardio totals. Joe chooses what goes in.
+
+## Done when
+- Every exercise shows its own name, equipment and "Last time" numbers, matching
+  the backup.
+- The four moved entries show their numbers under the new exercise and nothing
+  under the old one.
+- A set marked done on the phone shows the same time on the computer after
+  syncing.
+- A cardio entry saves, reloads and counts once.
+- The Personal Wellness panel shows results and opens Workout.
+- The iPhone app has the changes through its own TestFlight build.
