@@ -161,7 +161,11 @@ records, old exports and logs from an old iPhone build all line up by themselves
 - Tests: "exercises 1" and "exercises 2" in `test/sync-merge.test.mjs`.
 
 ## Step 6: equipment labels
-Three parts, one commit each: 6a labels (done), 6b "lb of help", 6c "sec".
+Three parts, one commit each: 6a labels (done, checked on web), 6b "lb of help"
+(done), 6c "sec".
+- 6b as built: `help:true` on `pullups` in `WO_EXERCISES` marks the weight as
+  assistance; step 10 must read it (lower is better). The "less help" line uses
+  last session's 3 sets and the slot's top rep (`_woRepTop`; none for "max").
 - 6a as built: `WO_EQUIPMENT` in `legacy.js` lists every exercise id under one
   label; add new exercises there too. Joe agreed to a seventh label, Cardio (step
   mill, low-impact intervals). In Bodyweight + HIIT, four program slots carry

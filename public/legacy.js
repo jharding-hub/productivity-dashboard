@@ -14435,7 +14435,8 @@ var WO_EXERCISES={
     alts:['goblet_squat','db_front_squat','leg_press','hack_squat','box_squat','sumo_squat','smith_squat','walking_lunge','step_ups']},
 
   // VERTICAL PULL / BACK
-  pullups:{name:'Assisted pull-up',muscles:'Lats · Biceps · Rear Deltoid · Core',
+  // help: the logged weight is assistance, so lower is better (trends and bests too).
+  pullups:{name:'Assisted pull-up',help:true,muscles:'Lats · Biceps · Rear Deltoid · Core',
     steps:['Set the help weight on the machine. Grip just outside shoulders.','Shoulder blades down first, then drive elbows toward hips.','Lower slowly 2–3 s to a full stretch.','Use less help over time: about 5 lb less every 2–3 weeks.'],
     tip:'The weight is help, so a lower number is better.',
     alts:['pullup','lat_pulldown','db_row','cable_row','t_bar_row','chest_supported_row','straight_arm_pulldown','ring_row','close_grip_pulldown']},
@@ -15426,7 +15427,7 @@ function _renderExercise(ex,slotId){
     +'<button class="btn btn-sm" onclick="showExerciseInfo(this.closest(\'.wo-exercise\').querySelector(\'.wo-ex-select\').value)" style="font-size:11px;padding:3px 9px;flex-shrink:0;">&#9432; How-to</button>'
     +'</div>'
     +'<div class="wo-ex-note"><strong class="wo-ex-equip">'+equip+'</strong> &bull; '+ex.sets+' &bull; '+ex.note+'</div>'
-    +'<div class="wo-log-block">'+_renderLogBlock(ex.id)+'</div>'
+    +'<div class="wo-log-block" data-top="'+_woRepTop(ex.sets)+'">'+_renderLogBlock(ex.id,_woRepTop(ex.sets))+'</div>'
     +'</div>';
 }
 
@@ -15602,20 +15603,31 @@ function _woFmtDate(key){
   var d=new Date(+p[0],+p[1]-1,+p[2]);
   return d.toLocaleDateString(undefined,{month:'short',day:'numeric'});
 }
-function _renderLogBlock(exId){
+// Top of a slot's rep range: '3×6–10' -> 10. 0 when there is no range ('4×max').
+function _woRepTop(sets){
+  var m=/\d+[–-](\d+)/.exec(sets||'');
+  return m?+m[1]:0;
+}
+function _renderLogBlock(exId,top){
   var e=_woEntry(exId);
   var prev=e.prev||[];
+  var help=!!(WO_EXERCISES[exId]&&WO_EXERCISES[exId].help);
   var html='';
   if(_woSetHasData(prev)){
-    var parts=prev.filter(function(x){return x.w||x.r;}).map(function(x){return esc(x.w||'?')+'×'+esc(x.r||'?');});
+    var parts=prev.filter(function(x){return x.w||x.r;}).map(function(x){return esc(x.w||'?')+(help?' lb help × ':'×')+esc(x.r||'?');});
     html+='<div class="wo-log-last">Last time'+(e.prevDate?' ('+_woFmtDate(e.prevDate)+')':'')+': '+parts.join(' · ')
       +' <button type="button" class="wo-log-copy" onclick="woCopyLast(\''+exId+'\',this)" title="Fill today\'s sets with last time\'s numbers">= last</button></div>';
+  }
+  // All 3 sets at the top of the range last time, with help still to take off.
+  if(help&&+top&&[0,1,2].every(function(i){var p=prev[i];return p&&+p.w>0&&+p.r>=+top;})){
+    html+='<div class="wo-log-last">You reached '+(+top)+' reps on all 3 sets last time. Try 5 lb less help.</div>';
   }
   for(var i=0;i<3;i++){
     var c=e.cur[i]||{w:'',r:''},pl=prev[i]||{};
     html+='<div class="wo-log-row">'
       +'<span class="wo-log-label">Set '+(i+1)+'</span>'
-      +'<input class="wo-log-input" type="number" inputmode="decimal" placeholder="'+esc(pl.w||'lbs')+'" value="'+esc(c.w||'')+'" oninput="woLogSet(\''+exId+'\','+i+',\'w\',this.value)" title="Weight, set '+(i+1)+'">'
+      +'<input class="wo-log-input" type="number" inputmode="decimal" placeholder="'+esc(pl.w||(help?'help':'lbs'))+'" value="'+esc(c.w||'')+'" oninput="woLogSet(\''+exId+'\','+i+',\'w\',this.value)" title="'+(help?'lb of help':'Weight')+', set '+(i+1)+'">'
+      +(help?'<span class="wo-log-label">lb of help</span>':'')
       +'<span class="wo-log-label">×</span>'
       +'<input class="wo-log-input" type="number" inputmode="numeric" placeholder="'+esc(pl.r||'reps')+'" value="'+esc(c.r||'')+'" oninput="woLogSet(\''+exId+'\','+i+',\'r\',this.value)" title="Reps, set '+(i+1)+'">'
       +'</div>';
@@ -15638,7 +15650,7 @@ function woCopyLast(exId,btn){
   save();
   _woHistoryTouch();
   var block=btn&&btn.closest('.wo-log-block');
-  if(block)block.innerHTML=_renderLogBlock(exId);
+  if(block)block.innerHTML=_renderLogBlock(exId,block.dataset.top);
   toast('Filled from last time -- now beat it');
 }
 
@@ -15646,7 +15658,7 @@ function woExChanged(sel){
   var exId=sel.value;
   var container=sel.closest('.wo-exercise');
   var block=container&&container.querySelector('.wo-log-block');
-  if(block)block.innerHTML=_renderLogBlock(exId);
+  if(block)block.innerHTML=_renderLogBlock(exId,block.dataset.top);
   var tag=container&&container.querySelector('.wo-ex-equip');
   if(tag)tag.textContent=_woEquip(exId,sel.dataset.primary,sel.dataset.eq);
 }
