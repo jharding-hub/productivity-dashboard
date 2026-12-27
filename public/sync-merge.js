@@ -404,6 +404,42 @@ function mergeWorkoutHistory(local, cloud, preferLocal){
            workouts: mergeById(local.workouts, cloud.workouts) };
 }
 
+// Which sessions in an export file could be ADDED to this history (step 3d).
+// Only dated sessions with numbers, on a day this history has no record of for
+// that exercise. A record already here is never touched, not even one whose
+// sets were cleared. Undated sessions are left out: with no date there is no
+// way to tell an old session from a second copy of one already kept.
+// The file is untrusted input, so every value is checked or rebuilt here.
+function workoutHistoryImportable(bundle, history){
+  var data = (bundle && bundle.data) || {};
+  var st = data.dashboard && data.dashboard.state;
+  if(typeof st === 'string'){ try{ st = JSON.parse(st); }catch(e){ st = null; } }
+  var kept = data.workoutHistory && data.workoutHistory.items;
+  var found = (Array.isArray(kept) ? kept : []).concat(workoutHistoryFromLog(st && st.workoutLog));
+  var have = Object.create(null), out = [];
+  ((history && history.items) || []).forEach(function(r){ if(r) have[r.id] = true; });
+  function txt(v){ return (typeof v === 'string' || typeof v === 'number') ? String(v).slice(0,12) : ''; }
+  found.forEach(function(r){
+    if(!r || !/^[A-Za-z0-9_]{1,60}$/.test(r.ex) || !/^\d{4}-\d{2}-\d{2}$/.test(r.date)) return;
+    var rec = { id: r.ex+'|'+r.date, ex: r.ex, date: r.date };
+    if(have[rec.id]) return;
+    if(Array.isArray(r.sets)){
+      rec.sets = r.sets.slice(0,20).map(function(s){
+        var o = { w: txt(s && s.w), r: txt(s && s.r) };
+        if(s && typeof s.u === 'number') o.u = s.u;
+        return o;
+      });
+    }else{
+      ['minutes','incline'].forEach(function(k){ if(txt(r[k])) rec[k] = txt(r[k]); });
+      if(typeof r.u === 'number') rec.u = r.u;
+    }
+    if(!workoutHistoryCount({ items: [rec] })) return;
+    have[rec.id] = true;
+    out.push(rec);
+  });
+  return out.sort(function(a,b){ return a.id < b.id ? -1 : 1; });
+}
+
 // Same content, ignoring key order (Firestore returns map keys in its own
 // order) and record order. Used to skip a write that would change nothing.
 function sameWorkoutHistory(a, b){
@@ -537,7 +573,7 @@ function reconcileLifetimeCounter(inMemory, loadedValue, arrayFloor){
 // there; under Node's CommonJS loader it exposes the pure functions for
 // test/sync-merge.test.mjs.
 if(typeof module!=='undefined' && module.exports){
-  module.exports = { workoutHistoryFromLog, mergeWorkoutHistory, sameWorkoutHistory, workoutHistoryCount, mergeWorkoutLog, _syncItemTime, mergeById, mergeTombstones, _dropTombstoned, mergeProjects, reconcileSync, reconcileLifetimeCounter, mergeDeviceHeartbeats, DEVICE_HEARTBEAT_MAX, SYNC_ACTIVE_ARRAYS, SYNC_UNION_ARRAYS,
+  module.exports = { workoutHistoryImportable, workoutHistoryFromLog, mergeWorkoutHistory, sameWorkoutHistory, workoutHistoryCount, mergeWorkoutLog, _syncItemTime, mergeById, mergeTombstones, _dropTombstoned, mergeProjects, reconcileSync, reconcileLifetimeCounter, mergeDeviceHeartbeats, DEVICE_HEARTBEAT_MAX, SYNC_ACTIVE_ARRAYS, SYNC_UNION_ARRAYS,
                      mergeTombstoneFloor, isStaleForFloor, SYNC_VERSION, TOMBSTONE_STALE_MARGIN_MS,
                      pruneAllowed, pruneTombstones, TOMBSTONE_MAX_AGE_MS, DEVICE_IGNORE_STALE_DAYS };
 }

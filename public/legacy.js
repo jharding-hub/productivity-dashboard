@@ -15472,9 +15472,10 @@ function _woHistoryCapture(){
   }
   return true;
 }
+// Returns true only when the cloud copy was read and is up to date.
 async function _syncWorkoutHistory(){
-  if(!_woHistoryCapture())return;
-  if(!firebaseReady||!db||!currentUser)return;
+  if(!_woHistoryCapture())return false;
+  if(!firebaseReady||!db||!currentUser)return false;
   var uid=_woHist.uid;
   try{
     var ref=db.collection('users').doc(uid).collection('data').doc('workoutHistory');
@@ -15491,7 +15492,7 @@ async function _syncWorkoutHistory(){
       tx.set(ref,{v:1,items:clean.items,workouts:clean.workouts,updated:firebase.firestore.FieldValue.serverTimestamp()});
       return out;
     });
-    if(_accountDeleted||_woHist.uid!==uid||_woHistUid()!==uid)return;   // account changed meanwhile
+    if(_accountDeleted||_woHist.uid!==uid||_woHistUid()!==uid)return false;   // account changed meanwhile
     if(!_woHistStashed){_stashLastGood('workoutHistory',asRead);_woHistStashed=true;}
     // Merge again, not assign: a set may have been logged during the write.
     var next=mergeWorkoutHistory(_woHist,merged,true);
@@ -15502,7 +15503,42 @@ async function _syncWorkoutHistory(){
       _woHistWarned=true;
       if(typeof toast==='function')toast('⚠ Workout history is getting large ('+kb+' KB of a 1024 KB limit)');
     }
-  }catch(e){console.warn('[workout-history] not saved to the cloud this time, kept on this device',e);}
+    return true;
+  }catch(e){console.warn('[workout-history] not saved to the cloud this time, kept on this device',e);return false;}
+}
+// "Add workouts from an old export" (Your data page, step 3d). The file is read
+// on this device. What may be added is decided by workoutHistoryImportable in
+// sync-merge.js: only days this history doesn't have, never a change to one it
+// does. The sync runs FIRST so the comparison is against the cloud's history,
+// not just this device's, and nothing is offered if that read fails.
+async function _importWorkoutsPicked(input){
+  var file=input.files&&input.files[0];
+  if(!file)return;
+  try{
+    if(!currentUser||!_appDataReady||typeof workoutHistoryImportable!=='function'){toast('Still loading. Try again in a moment.');return;}
+    if(file.size>25*1024*1024){toast('That file is too big to be a Centerpost export');return;}
+    var bundle=null;
+    try{bundle=JSON.parse(await file.text());}catch(e){}
+    if(!bundle||!bundle.data||typeof bundle.data!=='object'){toast('That file is not a Centerpost export');return;}
+    var uid=currentUser.uid;
+    if(bundle.account&&bundle.account.uid&&bundle.account.uid!==uid){toast('That export is from a different account');return;}
+    if(!(await _syncWorkoutHistory())){toast('Could not reach your cloud history. Nothing was added.');return;}
+    var add=workoutHistoryImportable(bundle,_woHist);
+    if(!add.length){toast('Nothing to add. Your history already has every dated workout in that file.');return;}
+    var days=add.map(function(r){return r.date;}).sort();
+    var range=days[0]===days[days.length-1]?_woFmtDate(days[0]):_woFmtDate(days[0])+' to '+_woFmtDate(days[days.length-1]);
+    var n=add.length+' exercise session'+(add.length!==1?'s':'');
+    _confirm('Add '+n+' from this file to your workout history? They are from '+range+'. Nothing already in your history will change.',async function(){
+      if(!currentUser||currentUser.uid!==uid||_woHist.uid!==uid)return;
+      // Compare again: something may have been logged while the question was up.
+      var now=workoutHistoryImportable(bundle,_woHist);
+      _woHist.items=mergeWorkoutHistory(_woHist,{items:now},true).items;
+      _woHistoryMirror();
+      var ok=await _syncWorkoutHistory();
+      toast(ok?'✓ Added '+n:'Added '+n+' on this device. They will reach the cloud next time you open the app online.');
+      if(typeof _renderYourData==='function')_renderYourData();
+    },{confirmText:'Add them'});
+  }finally{input.value='';}   // so the same file can be picked again
 }
 function _woHistoryKB(){
   return Math.round(new Blob([JSON.stringify({items:_woHist.items,workouts:_woHist.workouts})]).size/1024);

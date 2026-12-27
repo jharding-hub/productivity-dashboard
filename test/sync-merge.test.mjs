@@ -1474,7 +1474,7 @@ test('FIX (new id + tombstone): the moved item exists once, only at its new loca
   const grab = n => { const m = src.match(new RegExp('^(?:async )?function ' + n + '\\([\\s\\S]*?^\\}', 'm')) || src.match(new RegExp('^function ' + n + '\\(.*\\}$', 'm')); assert.ok(m, n + ' found'); return m[0]; };
   const oneLine = n => { const m = src.match(new RegExp('^function ' + n + '\\(.*\\}$', 'm')); assert.ok(m, n + ' found'); return m[0]; };
   const fnNames = ['_woHistoryMirror', '_woHistoryCapture', '_syncWorkoutHistory', '_woHistoryKB', '_woHistoryTouch',
-                   '_woSetHasData', '_woEntry', 'woLogSet', 'woLog'];
+                   '_woSetHasData', '_woEntry', 'woLogSet', 'woLog', '_importWorkoutsPicked', '_woFmtDate'];
 
   function makeCloud() {
     const c = { docs: {}, version: {}, writes: 0, failReads: false, beforeCommit: null };
@@ -1508,7 +1508,10 @@ test('FIX (new id + tombstone): the moved item exists once, only at its new loca
   }
   function device(cloud, state, uid = 'u1') {
     const ls = {}, day = { v: D1 };
-    const env = { currentUser: { uid }, _lastLoadedUid: uid, _accountDeleted: false, _appDataReady: true };
+    const env = { currentUser: { uid }, _lastLoadedUid: uid, _accountDeleted: false, _appDataReady: true,
+      toasts: [], asked: [], answer: true, workoutHistoryImportable: SM.workoutHistoryImportable };
+    env.toast = m => { env.toasts.push(m); };
+    env._confirm = (msg, yes) => { env.asked.push(msg); if (env.answer) env.done = yes(); };
     const code = 'with(env){var _woHist={uid:null,items:[],workouts:[]};var _woHistStashed=false,_woHistTimer=null,_woHistWarned=false,WORKOUT_HISTORY_WARN_KB=700;'
       + [oneLine('_woHistUid'), oneLine('_woHistoryKey')].concat(fnNames.map(grab)).join('\n')
       + ';return {' + fnNames.join(',') + ',hist:function(){return _woHist;}};}';
@@ -1632,5 +1635,89 @@ test('FIX (new id + tombstone): the moved item exists once, only at its new loca
     assert.ok(!/state\.workoutHistory/.test(src));
     const wipe = src.match(/^var UID_SCOPED_LS_PREFIXES=.*$/m)[0];
     assert.ok(wipe.includes("'cpWorkoutHistory_'") && wipe.includes("'cpLastGood_workoutHistory_'"));
+  });
+
+  // ── Add workouts from an old export (step 3d) ──────────────────────────
+  const exportOf = (workoutLog, extra = {}) => ({ account: { uid: 'u1' }, data: { dashboard: { state: { workoutLog } } }, ...extra });
+  const pick = async (d, content) => {
+    const text = typeof content === 'string' ? content : JSON.stringify(content);
+    const input = { files: [{ size: text.length, text: async () => text }], value: 'x' };
+    await quiet(() => d._importWorkoutsPicked(input));
+    await d.env.done;
+    assert.equal(input.value, '', 'the same file can be picked again');
+  };
+  const oldLog = () => ({
+    squat: { cur: [{ w: '70', r: '10' }], curDate: D1, prev: [{ w: '65', r: '10' }], prevDate: '2025-12-30' },
+    row: { cur: [{ w: '', r: '' }], prev: [{ w: '40', r: '10' }] },          // undated
+    press: { cur: [{ w: '', r: '' }], curDate: D1 },                         // no numbers
+  });
+
+  test('import 1: adds only the missing dated sessions and leaves the rest alone', async () => {
+    const c = makeCloud();
+    const d = device(c, { workoutLog: { squat: { cur: [{ w: '99', r: '5' }], curDate: D1 } }, completedWorkouts: [] });
+    await d.sync();
+    await pick(d, exportOf(oldLog()));
+    assert.deepEqual(ids(c), ['squat|2025-12-30', 'squat|' + D1]);
+    assert.deepEqual(wr(rec(c, 'squat|' + D1)), ['99/5'], 'the kept session did not change');
+    assert.deepEqual(wr(rec(c, 'squat|2025-12-30')), ['65/10']);
+    assert.match(d.env.asked[0], /^Add 1 exercise session from this file/);
+    assert.equal(d.state.workoutLog.squat.prev, undefined, 'the Workout screen data is untouched');
+  });
+
+  test('import 2: saying no adds nothing, picking the same file twice adds nothing new', async () => {
+    const c = makeCloud(), d = device(c, { workoutLog: {}, completedWorkouts: [] });
+    d.env.answer = false;
+    await pick(d, exportOf(oldLog()));
+    assert.equal(c.docs[DOC], undefined);
+    d.env.answer = true;
+    await pick(d, exportOf(oldLog()));
+    const writes = c.writes;
+    await pick(d, exportOf(oldLog()));
+    assert.equal(c.docs[DOC].items.length, 2);
+    assert.equal(c.writes, writes);
+    assert.match(d.env.toasts.at(-1), /^Nothing to add/);
+  });
+
+  test('import 3: compares with the cloud first, and offers nothing if that read fails', async () => {
+    const c = makeCloud();
+    await device(c, { workoutLog: { squat: { cur: [{ w: '99', r: '5' }], curDate: D1 } }, completedWorkouts: [] }).sync();
+    const d = device(c, { workoutLog: {}, completedWorkouts: [] });   // has not seen the cloud yet
+    c.failReads = true;
+    await pick(d, exportOf(oldLog()));
+    assert.equal(d.env.asked.length, 0);
+    assert.match(d.env.toasts.at(-1), /Nothing was added/);
+    c.failReads = false;
+    await pick(d, exportOf(oldLog()));
+    assert.deepEqual(wr(rec(c, 'squat|' + D1)), ['99/5']);
+    assert.equal(c.docs[DOC].items.length, 2);
+  });
+
+  test('import 4: refuses a wrong file, a broken file and another account', async () => {
+    const c = makeCloud(), d = device(c, { workoutLog: {}, completedWorkouts: [] });
+    await pick(d, 'not json'); await pick(d, '[]'); await pick(d, 'null');
+    await pick(d, exportOf(oldLog(), { account: { uid: 'someone-else' } }));
+    assert.equal(d.env.asked.length, 0);
+    assert.equal(c.writes, 0);
+    assert.match(d.env.toasts.at(-1), /different account/);
+  });
+
+  test('import 5: a cleared session stays cleared, and junk in the file is dropped or cleaned', async () => {
+    const mine = { items: [{ id: 'squat|' + D1, ex: 'squat', date: D1, sets: [{ w: '', r: '', u: 9 }] }] };
+    assert.deepEqual(SM.workoutHistoryImportable(exportOf({ squat: { cur: [{ w: '70', r: '10' }], curDate: D1 } }), mine), []);
+    const bad = { data: { workoutHistory: { items: [
+      null, { ex: '<img src=x>', date: D1, sets: [{ w: '1', r: '1' }] }, { ex: 'ok', date: 'soon', sets: [{ w: '1', r: '1' }] },
+      { id: 'wrong', ex: 'curl', date: D2, sets: [{ w: 20, r: { x: 1 }, u: 'now', evil: 1 }, null] },
+    ] } } };
+    assert.deepEqual(SM.workoutHistoryImportable(bad, { items: [] }),
+      [{ id: 'curl|' + D2, ex: 'curl', date: D2, sets: [{ w: '20', r: '' }, { w: '', r: '' }] }]);
+  });
+
+  test('import 6: reads the history kept in a newer export, and the button is wired to a global', () => {
+    const b = { data: { workoutHistory: { items: [{ id: 'walk|' + D1, ex: 'walk', date: D1, minutes: '15', incline: '10', u: 5 }] } } };
+    assert.deepEqual(SM.workoutHistoryImportable(b, null), b.data.workoutHistory.items);
+    const html = readFileSync(new URL('../src/app-body.html', import.meta.url), 'utf8');
+    assert.equal(html.split('id="ydWorkoutFile"').length, 2, 'one file picker');
+    assert.match(html, /onchange="_importWorkoutsPicked\(this\)"/);
+    assert.match(src, /^async function _importWorkoutsPicked\(/m);   // column 0 = global scope
   });
 }

@@ -82,8 +82,12 @@ overwritten again.
   open devices would overwrite each other. Give each record the id
   `exId|date` so every device makes the same one. Warn before the 1 MiB limit.
 - Parts, one commit each: 3a merge sets (live), 3b account deletion in the
-  Worker (live), 3c the history doc (built), 3d recover sessions from older
-  exports (optional).
+  Worker (live), 3c the history doc (live, checked against an export), 3d
+  recover sessions from older exports (built).
+- 3d as built: "Add workouts from an old export" in Your data & backups. The
+  file is read on the device. `workoutHistoryImportable()` in
+  `public/sync-merge.js` offers only dated sessions the history does not have.
+  It keeps only `w`, `r` and `u` per set, so step 7 must add its set times there.
 - 3c as built: pure rules in `public/sync-merge.js` (`workoutHistoryFromLog`,
   `mergeWorkoutHistory`), saving in `_syncWorkoutHistory()` in `legacy.js`. It
   runs at launch and 2 seconds after a log, and copies whatever `workoutLog`

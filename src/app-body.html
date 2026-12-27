@@ -586,6 +586,9 @@
       <button class="btn btn-sm" onclick="exportTasksCSV()">Tasks CSV</button>
     </div>
     <p style="margin:0 0 12px;color:var(--text-faint);font-size:11.5px;">The everything-export includes your encrypted journal as ciphertext. A readable journal export lives inside the Journal itself, while it&rsquo;s unlocked.</p>
+    <button class="btn btn-sm" onclick="document.getElementById('ydWorkoutFile').click()">Add workouts from an old export&hellip;</button>
+    <input type="file" id="ydWorkoutFile" accept=".json,application/json" aria-label="Choose an old Centerpost export" style="display:none" onchange="_importWorkoutsPicked(this)">
+    <p style="margin:4px 0 12px;color:var(--text-faint);font-size:11.5px;">Finds dated workouts in the file that your history doesn&rsquo;t have, and asks before adding them. It never changes one you already have.</p>
 
     <div class="yd-section-head">Who can see what</div>
     <ul class="yd-trust-list">
