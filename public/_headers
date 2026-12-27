@@ -37,7 +37,7 @@
 # policy in centerpost-sync.sh has carried the same token since build 129.
 #
 # HSTS is being ramped deliberately, each rung gated on the previous being
-# stable: 300 (cutover) → 86400 = 1 day (CURRENT) → 2592000 = 30 days →
+# stable: 300 (cutover) → 86400 = 1 day → 2592000 = 30 days (CURRENT) →
 # 31536000 = 1 year + includeSubDomains. Stays apex-only (no
 # includeSubDomains) until every *.centerpost.app subdomain is confirmed
 # clean HTTPS — includeSubDomains with a long max-age is very sticky and
@@ -50,7 +50,7 @@
 # ─────────────────────────────────────────────────────────────────────
 
 /*
-  Strict-Transport-Security: max-age=86400
+  Strict-Transport-Security: max-age=2592000
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
