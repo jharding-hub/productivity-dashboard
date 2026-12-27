@@ -1,6 +1,8 @@
 # Workout tool and Personal Wellness panel
 
-Status: steps 1 and 2 of 10 done (2026-12-27). Next: step 3.
+Status: steps 1 to 3 of 10 done (2026-12-27). Next: step 4.
+Still to check after the next web workout: an export should show it in
+`workoutHistory.workouts`.
 
 This repo is public. Never put logged weights, reps, workout dates, health
 data, backups or keys in this file, in tests or in commits. Use made-up numbers.
@@ -83,7 +85,7 @@ overwritten again.
   `exId|date` so every device makes the same one. Warn before the 1 MiB limit.
 - Parts, one commit each: 3a merge sets (live), 3b account deletion in the
   Worker (live), 3c the history doc (live, checked against an export), 3d
-  recover sessions from older exports (built).
+  recover sessions from older exports (live, checked against an export).
 - 3d as built: "Add workouts from an old export" in Your data & backups. The
   file is read on the device. `workoutHistoryImportable()` in
   `public/sync-merge.js` offers only dated sessions the history does not have.
