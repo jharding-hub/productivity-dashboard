@@ -15536,7 +15536,11 @@ function completeWorkout(type,dayIndex){
     workoutName=dayLabel+' -- Active Recovery';
   }
   
+  // The id is required: completedWorkouts is merged by id (SYNC_UNION_ARRAYS in
+  // sync-merge.js), and mergeById drops any record without one. Until
+  // 2026-12-27 these had none, so every sync emptied the list.
   var record={
+    id:'wk'+Date.now()+Math.random().toString(36).slice(2,6),
     type:type,
     dayIndex:dayIndex,
     dayLabel:dayLabel,

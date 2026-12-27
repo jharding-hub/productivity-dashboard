@@ -8,6 +8,7 @@ process.env.TZ = 'America/New_York';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
 const require = createRequire(import.meta.url);
 
 const { mergeById, mergeTombstones, reconcileSync, _dropTombstoned, reconcileLifetimeCounter,
@@ -966,6 +967,32 @@ test('bannerDone: completions on two devices both survive, live tombstone does n
   const cloud = { _tombstones: tomb, bannerDone: [{ id: 'tB', day: '2026-09-23', startMin: 660, durMin: 30 }] };
   const out = reconcileSync(local, cloud);
   assert.deepEqual(out.bannerDone.map(e => e.id).sort(), ['tA', 'tB']);
+});
+
+// Completed workouts were saved with no id (2026-12-27), so mergeById dropped
+// every one and each sync emptied the list. This runs the REAL
+// completeWorkout() from legacy.js, so removing the id there fails the test.
+test('completedWorkouts: records made by completeWorkout() survive a sync, from both devices', () => {
+  const src = readFileSync(new URL('../public/legacy.js', import.meta.url), 'utf8');
+  const fn = src.match(/^function completeWorkout\([\s\S]*?^\}/m);
+  assert.ok(fn, 'completeWorkout() found in legacy.js');
+  const device = () => {
+    const state = { completedWorkouts: [], workoutLifetimeCount: 75, workoutTracks: {} };
+    const complete = new Function('state', 'WO_DAYS', 'WO_ACTIVE_DAY', 'WO_TRACKS', 'save', 'alert', 'updateCompletedWorkoutsCounter',
+      fn[0] + ';return completeWorkout;')(
+      state, [{ label: 'Monday' }], 0, { primary: { name: 'Primary', program: [{ day: 'A', name: 'Test' }] } },
+      () => {}, () => {}, () => {});
+    return { state, complete };
+  };
+  const phone = device(), mac = device();
+  phone.complete('lift', 0);
+  phone.complete('recovery', 0);
+  mac.complete('lift', 0);
+  assert.equal(phone.state.workoutLifetimeCount, 77, 'counter still goes up by one each time');
+  const once = reconcileSync(phone.state, mac.state);
+  assert.equal(once.completedWorkouts.length, 3, 'all three kept');
+  const again = reconcileSync(once, mac.state);
+  assert.equal(again.completedWorkouts.length, 3, 'a second sync neither drops nor doubles them');
 });
 
 // Moving an item between arrays (2026-09-23, "check centerpost"). The merge
