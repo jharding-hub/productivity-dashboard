@@ -35,7 +35,7 @@ jobs:
       # @grpc/grpc-js under @firebase/firestore to 1.14.7 for two high-sev
       # advisories; gRPC is used only by Firebase's Node build, never in the
       # browser bundle. Remove the override at firebase 13.5.1+. Everything under
-      # devDependencies (firebase-admin, firebase-tools, vite, gh-pages, test
+      # devDependencies (firebase-admin, firebase-tools, vite, test
       # harnesses) is local build/deploy tooling that never reaches a browser,
       # so a high-sev advisory there is not a user-facing risk and must not
       # block a deploy. --omit=dev keeps full coverage of the shipped bundle

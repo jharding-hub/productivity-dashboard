@@ -66,11 +66,6 @@ Two repos:
   (security + caching headers) is served by CF Pages from the build output
   root (dist/) — GitHub Pages couldn't send custom headers, which is why the
   app moved.
-- RETIRED, still present: `npm run deploy` / `make deploy` (the old gh-pages
-  push), the gh-pages branch, and CNAME. Do NOT deploy with them — their
-  "GitHub Pages" wording is stale. They survive only so gh-pages can still
-  serve the www->apex 301 redirect, until a Cloudflare Redirect Rule replaces
-  it (then the branch + CNAME + npm script get deleted).
 - Clean build artifacts:     make clean   -> rm -rf dist node_modules/.cache
 - vite.config.js `base` must stay correct or the deployed page renders blank
   (React never mounts). This has bitten me before.
