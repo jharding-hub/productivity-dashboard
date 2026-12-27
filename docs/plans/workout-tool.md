@@ -1,6 +1,6 @@
 # Workout tool and Personal Wellness panel
 
-Status: steps 1 to 3 of 10 done (2026-12-27). Next: step 4.
+Status: steps 1 to 4 of 10 done (2026-12-27). Next: step 5.
 Still to check after the next web workout: an export should show it in
 `workoutHistory.workouts`.
 
@@ -26,8 +26,8 @@ data, backups or keys in this file, in tests or in commits. Use made-up numbers.
 |---|---|---|---|
 | 1 | Back up with Settings > Account & data > Export my data | Opus 5.6, low | Done |
 | 2 | Stop sync wiping completed workouts | Opus 5.6, medium | Done, `dee5067`, live on web |
-| 3 | Merge workout logs safely and keep every workout | Opus 5.6, high | Next |
-| 4 | Split the combined names | Sonnet 5.6, medium | |
+| 3 | Merge workout logs safely and keep every workout | Opus 5.6, high | Done, live on web |
+| 4 | Split the combined names | Sonnet 5.6, medium | Done |
 | 5 | Move the four sets of numbers | Opus 5.6, high | |
 | 6 | Equipment labels, "lb of help", "sec" | Sonnet 5.6, medium | |
 | 7 | Done button per set, start and end times | Opus 5.6, medium | |
@@ -71,8 +71,8 @@ Line numbers are from 2026-12-27. Re-check them with `docs/legacy-map.md`.
 - `completeWorkout()` runs on every click of the checkbox, so unticking also
   counts a workout. Its `date` is the UTC day, which is wrong in the evening.
   Neither is fixed yet. Step 8 needs "counts once".
-- `_renderExercise()` builds the combined name from the exercise plus its first
-  alternative.
+- `_renderExercise()` shows the exercise's own `name`. Until step 4 it added the
+  first alternative's name to it.
 - Searched 2026-12-27: only the workout section and startup defaults use
   `workoutLog`.
 
@@ -140,7 +140,8 @@ Each gets its own name too.
 
 Shared entries: 23 of the 49 defaults appear on more than one day or style, so a
 label change shows everywhere. Reverse lunge and Standing calf raise are also in
-Bodyweight + HIIT, where "Dumbbell" and "Weight machine" would be wrong. Ask Joe.
+Bodyweight + HIIT, where "Dumbbell" and "Weight machine" would be wrong. Ask Joe
+at step 6, when the labels are added.
 
 ## Step 5: move the four sets of numbers
 

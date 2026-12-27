@@ -14380,7 +14380,7 @@ var WO_EXERCISES={
     alts:['db_bench','db_incline','pec_deck','cable_chest','smith_bench','pushup_weighted','dips_chest','cable_crossover','db_floor_press']},
 
   // KNEE-DOMINANT / QUADS
-  goblet_squat:{name:'Goblet Squat',muscles:'Quads · Glutes · Core',
+  goblet_squat:{name:'Goblet squat',muscles:'Quads · Glutes · Core',
     steps:['Hold one heavy DB at chest, cupping the top end.','Feet shoulder-width, toes slightly out.','Knees out as you sit straight down, chest tall.','Drive through heels, squeeze glutes at top.'],
     tip:'The DB counterbalances you. Go heavy -- it\'s stable.',
     alts:['db_front_squat','leg_press','hack_squat','box_squat','sumo_squat','smith_squat','walking_lunge','wall_sit','step_ups']},
@@ -14442,7 +14442,7 @@ var WO_EXERCISES={
     steps:['Straddle the barbell/T-bar handle. Hip hinge, flat back.','Row to lower chest, elbows close.','Squeeze shoulder blades together at top.','Lower with control.'],
     tip:'One of the heaviest row variations. Great for thickness.',
     alts:['pullups','lat_pulldown','db_row','cable_row','assisted_pullup','chest_supported_row','straight_arm_pulldown','ring_row','close_grip_pulldown']},
-  chest_supported_row:{name:'Chest-Supported DB Row',muscles:'Rhomboids · Rear Delt · Lats · Biceps',
+  chest_supported_row:{name:'Chest-supported row',muscles:'Rhomboids · Rear Delt · Lats · Biceps',
     steps:['Set incline bench to 30–45°. Lie chest-down, DBs hanging.','Row both DBs up toward hips simultaneously.','Squeeze shoulder blades together.','Lower slowly -- full stretch.'],
     tip:'Chest support eliminates lower-back fatigue. Pure back work.',
     alts:['cable_row','db_row','pullups','lat_pulldown','t_bar_row','assisted_pullup','straight_arm_pulldown','ring_row','close_grip_pulldown']},
@@ -14472,7 +14472,7 @@ var WO_EXERCISES={
     steps:['Light DB at chest or bar across upper traps.','Feet hip-width, soft knee bend.','Hinge forward until torso near parallel -- feel hamstring stretch.','Drive hips forward to return.'],
     tip:'GO LIGHT. This is a hamstring stretch strengthener, not a max effort move.',
     alts:['rdl','leg_curl','kb_swing','stiff_leg_dl','nordic_curl','hip_thrust','sumo_rdl','single_leg_rdl','cable_pull_through']},
-  kb_swing:{name:'Kettlebell Swing',muscles:'Hamstrings · Glutes · Core · Shoulders',
+  kb_swing:{name:'Kettlebell swing',muscles:'Hamstrings · Glutes · Core · Shoulders',
     steps:['KB between legs. Hike it back with a hip hinge.','Explosively snap hips forward.','Let momentum swing weight to chest height -- arms guide only.','Control the hike back pattern.'],
     tip:'Power comes entirely from the hip snap. Think "hip, not arms."',
     alts:['rdl','leg_curl','good_morning','stiff_leg_dl','nordic_curl','hip_thrust','sumo_rdl','single_leg_rdl','cable_pull_through']},
@@ -14506,7 +14506,7 @@ var WO_EXERCISES={
     steps:['DBs at sides. Box at knee height.','Entire foot on box -- don\'t use trailing leg to push.','Drive through heel to step up, knee lifts opposite leg.','Step back down controlled. All reps one leg, then switch.'],
     tip:'A strong unilateral builder. Heel drive is everything.',
     alts:['reverse_lunge','split_squat','bulgarian_split','db_lateral_lunge','hip_thrust','curtsy_lunge','single_leg_rdl','walking_lunge','step_mill']},
-  reverse_lunge:{name:'Reverse Lunge (DB)',muscles:'Glutes · Quads · Hamstrings · Balance',
+  reverse_lunge:{name:'Reverse lunge',muscles:'Glutes · Quads · Hamstrings · Balance',
     steps:['DBs at sides, feet hip-width.','Step one foot back and lower back knee near floor.','Front knee stays over ankle.','Push through front heel to return. Alternate.'],
     tip:'Easier on knees than forward lunge. Better glute activation.',
     alts:['step_ups','split_squat','bulgarian_split','db_lateral_lunge','hip_thrust','curtsy_lunge','single_leg_rdl','walking_lunge','step_mill']},
@@ -14566,13 +14566,13 @@ var WO_EXERCISES={
     alts:['db_shoulder_press','arnold_press','lateral_raise','machine_shoulder','cable_lateral','rear_delt_fly','front_raise','face_pull','db_upright_row']},
 
   // REAR DELT / ROTATOR CUFF
-  face_pull:{name:'Face Pull',muscles:'Rear Deltoid · Rotator Cuff · Rear Traps',
+  face_pull:{name:'Face pull',muscles:'Rear Deltoid · Rotator Cuff · Rear Traps',
     steps:['High cable with rope attachment. Grab ends with palms down.','Pull rope toward face, elbows flare wide and high.','External rotate at end -- elbows behind the rope at top.','Return slowly -- this range of motion is rare and valuable.'],
     tip:'One of the best shoulder health exercises. Often called "the most important exercise you\'re not doing." 15–20 reps every session.',
     alts:['rear_delt_fly','lateral_raise','cable_lateral','machine_shoulder','db_upright_row','arnold_press','db_shoulder_press','ring_row','overhead_press_machine']},
 
   // TRICEPS
-  db_tricep_ext:{name:'DB Tricep Extension (Overhead)',muscles:'Triceps (long head emphasis)',
+  db_tricep_ext:{name:'Overhead triceps extension',muscles:'Triceps (long head emphasis)',
     steps:['Seated or standing. Hold one DB with both hands overhead.','Lower DB behind head, elbows pointing forward.','Press back up to full extension -- squeeze triceps.','Keep elbows from flaring out.'],
     tip:'Overhead position puts the long head of the tricep in a stretched position -- highest growth stimulus.',
     alts:['cable_pushdown','skull_crusher','close_grip_press','db_kickback','bench_dip','diamond_push_up','tricep_machine','cable_overhead_tri','dips_chest']},
@@ -14606,7 +14606,7 @@ var WO_EXERCISES={
     alts:['db_tricep_ext','cable_pushdown','skull_crusher','close_grip_press','db_kickback','bench_dip','diamond_push_up','tricep_machine','dips_chest']},
 
   // BICEPS
-  db_bicep_curl:{name:'DB Bicep Curl',muscles:'Biceps · Brachialis · Brachioradialis',
+  db_bicep_curl:{name:'Biceps curl',muscles:'Biceps · Brachialis · Brachioradialis',
     steps:['Stand or sit, DBs at sides, palms forward.','Curl both up simultaneously -- elbows stay pinned to sides.','Squeeze biceps at top.','Lower slowly -- 2–3 s.'],
     tip:'Slow the lowering -- the eccentric builds more muscle.',
     alts:['hammer_curl','incline_curl','concentration_curl','cable_curl','preacher_curl','db_21s','reverse_curl','cable_hammer_curl','machine_curl']},
@@ -14652,7 +14652,7 @@ var WO_EXERCISES={
     steps:['DBs on floor outside feet. Hinge and grip.','Flat back, chest tall, hips above knees.','Drive through floor -- hips and shoulders rise together.','Stand tall, squeeze glutes. Lower with control.'],
     tip:'Think "push the floor away" not "pull the weight up." Full compound movement.',
     alts:['rdl','hip_thrust','kb_swing','kb_double_deadlift','stiff_leg_dl','sumo_rdl','trap_bar_dl','good_morning','cable_pull_through','nordic_curl']},
-  trap_bar_dl:{name:'Trap Bar Deadlift',muscles:'Quads · Glutes · Hamstrings · Lower Back',
+  trap_bar_dl:{name:'Trap bar deadlift',muscles:'Quads · Glutes · Hamstrings · Lower Back',
     steps:['Stand inside hex bar. Grip handles.','Hinge to grab, flat back, hips above knees.','Drive through floor simultaneously with hips and shoulders.','Lockout -- squeeze glutes, stand tall.'],
     tip:'Trap bar reduces lower back stress vs conventional. Higher quad involvement. Excellent for athletes.',
     alts:['rdl','db_deadlift','hip_thrust','kb_swing','stiff_leg_dl','sumo_rdl','good_morning','cable_pull_through','nordic_curl']},
@@ -14666,7 +14666,7 @@ var WO_EXERCISES={
     steps:['Lie on side. Forearm on floor, elbow under shoulder.','Lift hips so body is straight line from ankle to head.','Top arm reaches toward ceiling or rests on hip.','Hold for time, then switch sides.'],
     tip:'Anti-lateral flexion is often neglected. Crucial for spine stability under one-sided loads (think patient carries).',
     alts:['plank','dead_bug','pallof_press','ab_wheel','hanging_knee_raise','suitcase_carry']},
-  dead_bug:{name:'Dead Bug',muscles:'Deep Core · Transverse Abdominis · Hip Flexors',
+  dead_bug:{name:'Dead bug',muscles:'Deep Core · Transverse Abdominis · Hip Flexors',
     steps:['Lie on back, arms straight up, knees over hips at 90°.','Press lower back into floor -- maintain throughout.','Slowly extend opposite arm and leg toward floor.','Return controlled. Alternate sides.'],
     tip:'Trains the core to resist extension under limb movement. Foundation for everything else. Slow is hard.',
     alts:['plank','side_plank','pallof_press','ab_wheel','hanging_knee_raise']},
@@ -14684,7 +14684,7 @@ var WO_EXERCISES={
     alts:['plank','side_plank','dead_bug','pallof_press','ab_wheel']},
 
   // -- LOADED CARRIES (occupational -- grip + core + gait under load) --
-  farmer_carry:{name:'Farmer Carry',muscles:'Grip · Core · Traps · Forearms · Glutes',
+  farmer_carry:{name:'Farmer carry',muscles:'Grip · Core · Traps · Forearms · Glutes',
     steps:['Heavy DBs or KBs at sides. Stand tall, shoulders pulled back.','Walk forward with normal gait. Do NOT shuffle.','Brace core, breathe steady. No side-bending.','Carry for distance or time.'],
     tip:'Single most occupationally relevant exercise for first responders. Pair patient transfers and gear carries with this. Start ~25% bodyweight per hand, build up.',
     alts:['suitcase_carry','kb_rack_carry','overhead_carry','plank','side_plank','pallof_press']},
@@ -14698,7 +14698,7 @@ var WO_EXERCISES={
     alts:['farmer_carry','suitcase_carry','plank','pallof_press','db_shoulder_press']},
 
   // -- CALVES --
-  standing_calf_raise:{name:'Standing Calf Raise',muscles:'Gastrocnemius (upper calf)',
+  standing_calf_raise:{name:'Standing calf raise',muscles:'Gastrocnemius (upper calf)',
     steps:['Stand on edge of step, balls of feet on edge, heels off.','Hold DBs at sides or use calf raise machine.','Lower heels below step level -- feel stretch.','Press up onto toes hard, squeeze 1 sec at top.','Lower slowly.'],
     tip:'Knee straight = gastroc (upper calf). Full ROM is key -- most people barely move. Reps 10–15.',
     alts:['seated_calf_raise','single_leg_calf_raise','walking_lunge','step_ups']},
@@ -14878,27 +14878,27 @@ var WO_EXERCISES={
     alts:['jump_rope','tabata_burpees','box_jump','emom_squats']},
 
   // KETTLEBELL
-  kb_turkish_getup:{name:'KB Turkish Get-Up',muscles:'Full Body · Core · Shoulder Stabilizers · Hips',
+  kb_turkish_getup:{name:'Turkish get-up',muscles:'Full Body · Core · Shoulder Stabilizers · Hips',
     steps:['Lie on back, KB pressed overhead in one hand, same-side knee bent.','Roll onto opposite elbow, then hand. Bridge hips up.','Sweep back leg under you to kneeling. Stand up.','Reverse every step back to the floor. That is 1 rep.'],
     tip:'The single best exercise for total-body stabilizer strength (Liebenson, 2011). Go slow -- each rep should take 30-45 seconds. Master the pattern with no weight first.',
     alts:['kb_windmill','kb_gladiator','plank','dead_bug']},
-  kb_clean_press:{name:'KB Clean & Press',muscles:'Full Body · Shoulders · Core · Glutes',
+  kb_clean_press:{name:'Clean and press',muscles:'Full Body · Shoulders · Core · Glutes',
     steps:['KB on floor between feet. Hike and clean it to rack position in one motion -- elbow tight to body.','From rack, press overhead to full lockout, bicep near ear.','Lower to rack, then drop back to hike position.','All reps one side, then switch.'],
     tip:'The clean is a fast hip hinge, not an arm curl. Let the hip snap do the work. The press is strict -- no leg drive (Lake & Lauder, 2012).',
     alts:['db_shoulder_press','arnold_press','kb_swing','kb_turkish_getup']},
-  kb_windmill:{name:'KB Windmill',muscles:'Obliques · Hips · Shoulder Stability · Hamstrings',
+  kb_windmill:{name:'Windmill',muscles:'Obliques · Hips · Shoulder Stability · Hamstrings',
     steps:['KB pressed overhead, feet angled 45° away from the loaded side.','Push hip out toward the KB side. Slowly hinge and rotate torso down.','Free hand slides down the inside of the front leg toward the floor.','Drive back up through the hip, eyes on the KB throughout.'],
     tip:'Deep lateral core and hip stability under load (McGill, 2010). Start light -- this exposes mobility limits fast. Keep the overhead arm locked and packed.',
     alts:['db_lateral_lunge','kb_turkish_getup','kb_gladiator','side_plank','dead_bug']},
-  kb_renegade_row:{name:'KB Renegade Row',muscles:'Lats · Rhomboids · Anti-Rotation Core · Triceps',
+  kb_renegade_row:{name:'Renegade row',muscles:'Lats · Rhomboids · Anti-Rotation Core · Triceps',
     steps:['Two KBs on floor, shoulder width. Get into high plank on the handles.','Shift weight to one arm, row the other KB to hip. Minimize hip rotation.','Lower with control, repeat other side. That is 1 rep.','Keep feet wide for stability -- narrow feet make it harder.'],
     tip:'One of the highest anti-rotation core demands of any exercise. The row is secondary -- resisting rotation is the point. If hips sway, go lighter.',
     alts:['db_row','plank','dead_bug','kb_gladiator']},
-  kb_halo:{name:'KB Halo',muscles:'Shoulders · Rotator Cuff · Core · Thoracic Mobility',
+  kb_halo:{name:'Halo',muscles:'Shoulders · Rotator Cuff · Core · Thoracic Mobility',
     steps:['Hold KB by the horns, bottoms-up at chest height.','Circle the KB around your head -- close to the skull, elbows tight.','Complete a full orbit, then reverse direction.','Keep core braced and ribs down throughout.'],
     tip:'Outstanding shoulder mobility and stability warmup. Use as the first exercise or between heavy sets. Light weight -- this is about control, not load.',
     alts:['face_pull','lateral_raise','kb_windmill','kb_turkish_getup']},
-  kb_gladiator:{name:'KB Gladiator',muscles:'Obliques · Glutes · Shoulder Stability · Full Body',
+  kb_gladiator:{name:'Gladiator',muscles:'Obliques · Glutes · Shoulder Stability · Full Body',
     steps:['Start in side plank on one hand, KB in top hand pressed overhead.','Top leg steps forward into a lunge position while maintaining the overhead hold.','Drive back to side plank, then rotate into a push-up position and through to the other side.','The full sequence is: side plank → lunge → push-up → opposite side plank. That is 1 rep.'],
     tip:'An advanced full-body stabilizer chain exercise. Combines anti-lateral flexion, overhead stability, and hip control in one movement. Master the side plank hold with KB overhead before attempting the full flow. Scale by removing the lunge or doing it unloaded.',
     alts:['kb_turkish_getup','kb_windmill','kb_renegade_row','plank']},
@@ -15369,9 +15369,7 @@ function _renderInclineWarmup(dayLetter){
 
 function _renderExercise(ex,slotId){
   var exData=WO_EXERCISES[ex.id];
-  var firstAlt=exData.alts&&exData.alts.length?WO_EXERCISES[exData.alts[0]]:null;
-  var primaryLabel=firstAlt?exData.name+' / '+firstAlt.name:exData.name;
-  var opts='<option value="'+ex.id+'">'+primaryLabel+'</option>'
+  var opts='<option value="'+ex.id+'">'+exData.name+'</option>'
     +exData.alts.map(function(aid){var a=WO_EXERCISES[aid];return a?'<option value="'+aid+'">'+a.name+'</option>':'';}).join('');
   return '<div class="wo-exercise">'
     +'<div class="wo-ex-top">'
