@@ -883,6 +883,7 @@ function _renderYourData(){
       _ydCount(journalN,'journal entries (encrypted)')+
       _ydCount((state.checkins||[]).length,'check-ins kept')+
       _ydCount((state.moodLog||[]).length,'days of mood data')+
+      _ydCount((_woHistoryCapture()&&typeof workoutHistoryCount==='function')?workoutHistoryCount(_woHist):'—','exercise sessions kept')+
       _ydCount(state.completedTasksLifetime||0,'tasks completed, lifetime')+
       _ydCount(state.remindersArchiveLifetime||0,'reminders archived, lifetime');
   }
@@ -1012,7 +1013,7 @@ function deleteMyAccount(){
 // deletion, and the other-device purge in _purgeDeletedAccountData. Keeping
 // one list is the point: this wipe has silently drifted out of date twice as
 // new per-account caches were added. ADD NEW uid-SUFFIXED KEYS HERE.
-var UID_SCOPED_LS_PREFIXES=['prodDash_','cpCheckins_','cpMoodLog_','cpJournal_','cpJournalBio_','cpCompletedTasks_','cpRemindersArchive_','cpAxisProfile_','cpBreathStarts_','cpBreathResDismissed_','cpLastGood_checkins_','cpLastGood_moodLog_','cpLastGood_completedTasks_','cpLastGood_remindersArchive_','cpJournalBackupAt_','cpExportNudgeAt_'];
+var UID_SCOPED_LS_PREFIXES=['prodDash_','cpCheckins_','cpMoodLog_','cpJournal_','cpJournalBio_','cpCompletedTasks_','cpRemindersArchive_','cpAxisProfile_','cpBreathStarts_','cpBreathResDismissed_','cpLastGood_checkins_','cpLastGood_moodLog_','cpLastGood_completedTasks_','cpLastGood_remindersArchive_','cpJournalBackupAt_','cpExportNudgeAt_','cpWorkoutHistory_','cpLastGood_workoutHistory_'];
 // Clear every device-local trace of this account. Deleting the cloud copy is
 // not enough on its own: the local mirrors below are what the app reads FIRST
 // on load, and reconcileLifetimeCounter takes a max, so a surviving local
@@ -15419,6 +15420,8 @@ function _woEntry(exId){
   while(e.cur.length<3)e.cur.push({w:'',r:''});
   var today=_woLocalDayKey();
   if(e.curDate&&e.curDate!==today&&_woSetHasData(e.cur)){
+    // The old prev is about to be replaced: make sure history has it first.
+    if(typeof _woHistoryCapture==='function')_woHistoryCapture();
     // Copy the whole set, not just w/r: u (last changed) and any later field
     // must survive the rollover.
     e.prev=e.cur.map(function(x){return Object.assign({},x,{w:x.w||'',r:x.r||''});});
@@ -15427,6 +15430,89 @@ function _woEntry(exId){
     e.curDate=undefined;
   }
   return e;
+}
+// -- Workout history (docs/plans/workout-tool.md, step 3c) --------------------
+// Every session, kept in its own doc users/{uid}/data/workoutHistory. The rules
+// are pure functions in sync-merge.js. This part only moves the data.
+//
+// Deliberately NOT in `state`: state is what save() writes into the dashboard
+// blob. The copy here is keyed to one uid, so an account switch can't mix two.
+//
+// Unlike checkins/moodLog/completedTasks, a save is never a blind overwrite:
+// it reads the doc, merges and writes inside one transaction. That satisfies
+// the OWN-DOC WRITE GUARD by construction. If the read fails, the transaction
+// fails and nothing is written. The sessions stay in the local mirror and in
+// workoutLog, and the next launch or log tries again.
+var WORKOUT_HISTORY_WARN_KB=700;   // Firestore's limit is 1024 KB per doc
+var _woHist={uid:null,items:[],workouts:[]};
+var _woHistStashed=false,_woHistTimer=null,_woHistWarned=false;
+function _woHistUid(){return currentUser?currentUser.uid:'local';}
+function _woHistoryKey(uid){return 'cpWorkoutHistory_'+uid;}
+function _woHistoryMirror(){
+  try{localStorage.setItem(_woHistoryKey(_woHist.uid),JSON.stringify({v:1,items:_woHist.items,workouts:_woHist.workouts}));}catch(e){}
+}
+// Copy whatever workoutLog and completedWorkouts hold now into the history in
+// memory. Safe to call any number of times. False = nothing could be captured.
+function _woHistoryCapture(){
+  // A stale service-worker cache can pair this file with an older sync-merge.js.
+  if(typeof mergeWorkoutHistory!=='function'||_accountDeleted)return false;
+  var uid=_woHistUid();
+  if(_lastLoadedUid!==uid)return false;   // state still belongs to another account
+  if(_woHist.uid!==uid){
+    var m=null;
+    try{m=JSON.parse(localStorage.getItem(_woHistoryKey(uid))||'null');}catch(e){}
+    _woHist={uid:uid,items:(m&&Array.isArray(m.items))?m.items:[],workouts:(m&&Array.isArray(m.workouts))?m.workouts:[]};
+    _woHistStashed=false;
+  }
+  var now={items:workoutHistoryFromLog(state.workoutLog),workouts:(state.completedWorkouts||[]).filter(function(x){return x&&x.id;})};
+  var merged=mergeWorkoutHistory(now,_woHist,true);
+  if(!sameWorkoutHistory(merged,_woHist)){
+    _woHist.items=merged.items;_woHist.workouts=merged.workouts;
+    _woHistoryMirror();
+  }
+  return true;
+}
+async function _syncWorkoutHistory(){
+  if(!_woHistoryCapture())return;
+  if(!firebaseReady||!db||!currentUser)return;
+  var uid=_woHist.uid;
+  try{
+    var ref=db.collection('users').doc(uid).collection('data').doc('workoutHistory');
+    var asRead=null;
+    var merged=await db.runTransaction(async function(tx){
+      var snap=await tx.get(ref);
+      asRead=snap.exists?snap.data():null;
+      if(asRead&&!Array.isArray(asRead.items))throw new Error('unexpected workoutHistory shape');
+      var cloud=asRead||{items:[],workouts:[]};
+      var out=mergeWorkoutHistory(_woHist,cloud,true);
+      if(sameWorkoutHistory(out,cloud))return out;
+      // JSON round trip: Firestore rejects a doc containing undefined.
+      var clean=JSON.parse(JSON.stringify(out));
+      tx.set(ref,{v:1,items:clean.items,workouts:clean.workouts,updated:firebase.firestore.FieldValue.serverTimestamp()});
+      return out;
+    });
+    if(_accountDeleted||_woHist.uid!==uid||_woHistUid()!==uid)return;   // account changed meanwhile
+    if(!_woHistStashed){_stashLastGood('workoutHistory',asRead);_woHistStashed=true;}
+    // Merge again, not assign: a set may have been logged during the write.
+    var next=mergeWorkoutHistory(_woHist,merged,true);
+    _woHist.items=next.items;_woHist.workouts=next.workouts;
+    _woHistoryMirror();
+    var kb=_woHistoryKB();
+    if(kb>WORKOUT_HISTORY_WARN_KB&&!_woHistWarned){
+      _woHistWarned=true;
+      if(typeof toast==='function')toast('⚠ Workout history is getting large ('+kb+' KB of a 1024 KB limit)');
+    }
+  }catch(e){console.warn('[workout-history] not saved to the cloud this time, kept on this device',e);}
+}
+function _woHistoryKB(){
+  return Math.round(new Blob([JSON.stringify({items:_woHist.items,workouts:_woHist.workouts})]).size/1024);
+}
+// Called after every log. Waits for typing to pause. Before the first cloud
+// read of the session it does nothing: initApp runs the sync itself then.
+function _woHistoryTouch(){
+  if(!_appDataReady)return;
+  clearTimeout(_woHistTimer);
+  _woHistTimer=setTimeout(_syncWorkoutHistory,2000);
 }
 function _woFmtDate(key){
   if(!key)return '';
@@ -15460,6 +15546,7 @@ function woLogSet(exId,idx,field,val){
   e.cur[idx].u=Date.now(); // decides which device's copy wins, see mergeWorkoutLog
   e.curDate=_woLocalDayKey();
   save();
+  _woHistoryTouch();
 }
 function woCopyLast(exId,btn){
   var e=_woEntry(exId);
@@ -15467,6 +15554,7 @@ function woCopyLast(exId,btn){
   e.cur=[0,1,2].map(function(i){var p=(e.prev||[])[i]||{};return {w:p.w||'',r:p.r||'',u:Date.now()};});
   e.curDate=_woLocalDayKey();
   save();
+  _woHistoryTouch();
   var block=btn&&btn.closest('.wo-log-block');
   if(block)block.innerHTML=_renderLogBlock(exId);
   toast('Filled from last time -- now beat it');
@@ -15504,7 +15592,9 @@ function woLog(exId,field,val){
   if(!state.workoutLog[exId])state.workoutLog[exId]={weight:'',reps:'',sets:''};
   state.workoutLog[exId][field]=val;
   state.workoutLog[exId].u=Date.now(); // newer entry wins in mergeWorkoutLog
+  state.workoutLog[exId].date=_woLocalDayKey(); // the day it goes under in workout history
   save();
+  _woHistoryTouch();
 }
 
 function showExerciseInfo(exId){
@@ -15558,8 +15648,10 @@ function completeWorkout(type,dayIndex){
   state.completedWorkouts.push(record);
   // Lifetime counter survives the cap below (counter UI reads this, not .length)
   state.workoutLifetimeCount=(state.workoutLifetimeCount||state.completedWorkouts.length-1)+1;
+  _woHistoryCapture(); // before the cap below: history keeps every one
   if(state.completedWorkouts.length>100)state.completedWorkouts=state.completedWorkouts.slice(-100);
   save();
+  _woHistoryTouch();
   
   // Show confirmation and update counter
   alert('✓ Workout completed!\n\n'+workoutName+'\n'+new Date(timestamp).toLocaleString());
@@ -17376,6 +17468,8 @@ _bootRecord();
 // Send the cloud write save() held back while the read was in flight. state
 // is the merged copy now, so this can't put a pre-read blob over newer data.
 if(_saveOwedUntilReady){_saveOwedUntilReady=false;save();}
+// Workout history: not awaited, nothing on screen at launch needs it.
+_syncWorkoutHistory();
 // Pull-when-ready for every native saved-for-later queue (2026-09-27). The
 // native side drains watch taps, Siri/Share captures and widget check-offs on
 // didBecomeActive and 1.5s after the web view loads -- on a cold launch both

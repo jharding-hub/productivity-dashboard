@@ -978,10 +978,10 @@ test('completedWorkouts: records made by completeWorkout() survive a sync, from 
   assert.ok(fn, 'completeWorkout() found in legacy.js');
   const device = () => {
     const state = { completedWorkouts: [], workoutLifetimeCount: 75, workoutTracks: {} };
-    const complete = new Function('state', 'WO_DAYS', 'WO_ACTIVE_DAY', 'WO_TRACKS', 'save', 'alert', 'updateCompletedWorkoutsCounter',
+    const complete = new Function('state', 'WO_DAYS', 'WO_ACTIVE_DAY', 'WO_TRACKS', 'save', 'alert', 'updateCompletedWorkoutsCounter', '_woHistoryCapture', '_woHistoryTouch',
       fn[0] + ';return completeWorkout;')(
       state, [{ label: 'Monday' }], 0, { primary: { name: 'Primary', program: [{ day: 'A', name: 'Test' }] } },
-      () => {}, () => {}, () => {});
+      () => {}, () => {}, () => {}, () => {}, () => {});
     return { state, complete };
   };
   const phone = device(), mac = device();
@@ -1443,8 +1443,8 @@ test('FIX (new id + tombstone): the moved item exists once, only at its new loca
     const day = { v: D1 };
     const device = () => {
       const state = { workoutLog: {} };
-      const api = new Function('state', 'save', 'toast', '_renderLogBlock', '_woLocalDayKey',
-        names.map(grab).join('\n') + ';return {' + names.join(',') + '};')(state, () => {}, () => {}, () => '', () => day.v);
+      const api = new Function('state', 'save', 'toast', '_renderLogBlock', '_woLocalDayKey', '_woHistoryTouch',
+        names.map(grab).join('\n') + ';return {' + names.join(',') + '};')(state, () => {}, () => {}, () => '', () => day.v, () => {});
       return { state, ...api };
     };
     const phone = device(), mac = device();
@@ -1461,5 +1461,176 @@ test('FIX (new id + tombstone): the moved item exists once, only at its new loca
     assert.ok(e.cur[0].u > 0, '"= last" stamps too');
     phone.woLog('incline_walk_a', 'incline', '10');
     assert.ok(phone.state.workoutLog.incline_walk_a.u > 0);
+  });
+}
+
+// ── Workout history doc (docs/plans/workout-tool.md, step 3c) ────────────
+// All numbers are made up. `device()` runs the REAL history code from legacy.js
+// against a pretend Firestore whose transactions retry on contention.
+{
+  const SM = require('../public/sync-merge.js');
+  const D1 = '2026-01-05', D2 = '2026-01-07', D3 = '2026-01-09';
+  const src = readFileSync(new URL('../public/legacy.js', import.meta.url), 'utf8');
+  const grab = n => { const m = src.match(new RegExp('^(?:async )?function ' + n + '\\([\\s\\S]*?^\\}', 'm')) || src.match(new RegExp('^function ' + n + '\\(.*\\}$', 'm')); assert.ok(m, n + ' found'); return m[0]; };
+  const oneLine = n => { const m = src.match(new RegExp('^function ' + n + '\\(.*\\}$', 'm')); assert.ok(m, n + ' found'); return m[0]; };
+  const fnNames = ['_woHistoryMirror', '_woHistoryCapture', '_syncWorkoutHistory', '_woHistoryKB', '_woHistoryTouch',
+                   '_woSetHasData', '_woEntry', 'woLogSet', 'woLog'];
+
+  function makeCloud() {
+    const c = { docs: {}, version: {}, writes: 0, failReads: false, beforeCommit: null };
+    c.db = {
+      collection: () => ({ doc: uid => ({ collection: () => ({ doc: name => uid + '/' + name }) }) }),
+      async runTransaction(fn) {
+        for (let i = 0; i < 5; i++) {
+          let ref, seen, pending;
+          const out = await fn({
+            async get(k) {
+              if (c.failReads) throw new Error('offline');
+              ref = k; seen = c.version[k] || 0;
+              const d = c.docs[k];
+              return { exists: !!d, data: () => JSON.parse(JSON.stringify(d)) };
+            },
+            set(k, v) {
+              (function noUndefined(x) { if (x === undefined) throw new Error('undefined field'); if (x && typeof x === 'object') Object.values(x).forEach(noUndefined); })(v);
+              pending = v;
+            },
+          });
+          if (c.beforeCommit) { const f = c.beforeCommit; c.beforeCommit = null; await f(); }
+          if (!pending) return out;
+          if ((c.version[ref] || 0) !== seen) continue;   // someone else wrote: retry
+          c.docs[ref] = JSON.parse(JSON.stringify(pending)); c.version[ref] = seen + 1; c.writes++;
+          return out;
+        }
+        throw new Error('contention');
+      },
+    };
+    return c;
+  }
+  function device(cloud, state, uid = 'u1') {
+    const ls = {}, day = { v: D1 };
+    const env = { currentUser: { uid }, _lastLoadedUid: uid, _accountDeleted: false, _appDataReady: true };
+    const code = 'with(env){var _woHist={uid:null,items:[],workouts:[]};var _woHistStashed=false,_woHistTimer=null,_woHistWarned=false,WORKOUT_HISTORY_WARN_KB=700;'
+      + [oneLine('_woHistUid'), oneLine('_woHistoryKey')].concat(fnNames.map(grab)).join('\n')
+      + ';return {' + fnNames.join(',') + ',hist:function(){return _woHist;}};}';
+    const api = new Function('env', 'state', 'db', 'firebaseReady', 'firebase', 'localStorage', '_stashLastGood', 'save', 'toast', '_woLocalDayKey', 'setTimeout', 'clearTimeout',
+      ...['workoutHistoryFromLog', 'mergeWorkoutHistory', 'sameWorkoutHistory'], code)(
+      env, state, cloud.db, true, { firestore: { FieldValue: { serverTimestamp: () => 'now' } } },
+      { getItem: k => (k in ls ? ls[k] : null), setItem: (k, v) => { ls[k] = v; } },
+      () => {}, () => {}, () => {}, () => day.v, () => 0, () => {},
+      SM.workoutHistoryFromLog, SM.mergeWorkoutHistory, SM.sameWorkoutHistory);
+    return { ...api, state, env, ls, day, sync: api._syncWorkoutHistory };
+  }
+  const DOC = 'u1/workoutHistory';
+  const quiet = async f => { const w = console.warn; console.warn = () => {}; try { return await f(); } finally { console.warn = w; } };
+  const ids = c => c.docs[DOC].items.map(r => r.id).sort();
+  const wr = r => r.sets.map(x => x.w + '/' + x.r);
+  const rec = (c, id) => c.docs[DOC].items.find(r => r.id === id);
+
+  test('history 1: starts from both kept sessions, an undated one, an old single row and an incline walk', async () => {
+    const c = makeCloud();
+    const d = device(c, { workoutLog: {
+      squat: { cur: [{ w: '100', r: '10' }], curDate: D2, prev: [{ w: '90', r: '10' }], prevDate: D1 },
+      bench: { cur: [{ w: '', r: '' }], prev: [{ w: '80', r: '6' }] },
+      row: { weight: '50', reps: '8', sets: '3' },
+      incline_walk_a: { minutes: '15', incline: '10' },
+      blank: { cur: [{ w: '', r: '' }] },
+    }, completedWorkouts: [{ id: 'wk1', date: D1 }, { date: 'no id' }] });
+    await d.sync();
+    assert.deepEqual(ids(c), ['bench|', 'incline_walk_a|', 'row|', 'squat|' + D1, 'squat|' + D2]);
+    assert.deepEqual(wr(rec(c, 'row|')), ['50/8', '50/8', '50/8']);
+    assert.deepEqual(c.docs[DOC].workouts.map(w => w.id), ['wk1']);
+    assert.equal(SM.workoutHistoryCount(c.docs[DOC]), 5);
+  });
+
+  test('history 2: syncing again, or the same session twice, adds and writes nothing', async () => {
+    const c = makeCloud();
+    const log = () => ({ workoutLog: { squat: { cur: [{ w: '100', r: '10', u: 5 }], curDate: D1 } }, completedWorkouts: [] });
+    const a = device(c, log()), b = device(c, log());
+    await a.sync(); await a.sync(); await b.sync();
+    assert.equal(c.docs[DOC].items.length, 1);
+    assert.equal(c.writes, 1);
+  });
+
+  test('history 3: ten days of logging keeps ten sessions, workoutLog still keeps two', async () => {
+    const c = makeCloud(), d = device(c, { workoutLog: {}, completedWorkouts: [] });
+    for (let i = 0; i < 10; i++) {
+      d.day.v = '2026-02-' + String(i + 10);
+      d.woLogSet('squat', 0, 'w', String(100 + i)); d.woLogSet('squat', 0, 'r', '10');
+    }
+    await d.sync();   // one sync at the very end: the rollover itself saved the rest
+    assert.equal(c.docs[DOC].items.length, 10);
+    assert.deepEqual(wr(rec(c, 'squat|2026-02-10'))[0], '100/10');
+    assert.equal(d.state.workoutLog.squat.prevDate, '2026-02-18');
+  });
+
+  test('history 4: two devices saving at the same moment both keep their sets', async () => {
+    const c = makeCloud();
+    const a = device(c, { workoutLog: {}, completedWorkouts: [] }), b = device(c, { workoutLog: {}, completedWorkouts: [] });
+    a.woLogSet('squat', 0, 'w', '100'); b.woLogSet('squat', 1, 'w', '110'); b.woLogSet('press', 0, 'w', '60');
+    c.beforeCommit = () => b.sync();   // b writes after a has read, before a commits
+    await a.sync();
+    assert.deepEqual(ids(c), ['press|' + D1, 'squat|' + D1]);
+    assert.deepEqual(wr(rec(c, 'squat|' + D1)), ['100/', '110/', '/']);
+  });
+
+  test('history 5: a failed cloud read writes nothing, and the next sync catches up', async () => {
+    const c = makeCloud();
+    c.docs[DOC] = { v: 1, items: [{ id: 'old|' + D1, ex: 'old', date: D1, sets: [{ w: '1', r: '1' }] }], workouts: [] };
+    const d = device(c, { workoutLog: {}, completedWorkouts: [] });
+    d.woLogSet('squat', 0, 'w', '100');
+    c.failReads = true;
+    await quiet(() => d.sync());
+    assert.equal(c.writes, 0);
+    assert.deepEqual(ids(c), ['old|' + D1]);
+    assert.ok(d.ls['cpWorkoutHistory_u1'].includes('squat|' + D1), 'kept on the device');
+    c.failReads = false;
+    await d.sync();
+    assert.deepEqual(ids(c), ['old|' + D1, 'squat|' + D1]);
+  });
+
+  test('history 6: a corrected or cleared set replaces the old one, a stale device cannot undo it', async () => {
+    const c = makeCloud();
+    const stale = device(c, { workoutLog: { squat: { cur: [{ w: '100', r: '10', u: 5 }, { w: '100', r: '9', u: 5 }], curDate: D1 } }, completedWorkouts: [] });
+    await stale.sync();
+    const d = device(c, { workoutLog: { squat: { cur: [{ w: '105', r: '10', u: 50 }, { w: '', r: '', u: 50 }], curDate: D1 } }, completedWorkouts: [] });
+    await d.sync(); await stale.sync();
+    assert.deepEqual(wr(rec(c, 'squat|' + D1)), ['105/10', '/']);
+  });
+
+  test('history 7: the incline walk is dated from its next log, one record per day', async () => {
+    const c = makeCloud(), d = device(c, { workoutLog: { incline_walk_a: { minutes: '15', incline: '10' } }, completedWorkouts: [] });
+    await d.sync();
+    d.day.v = D2; d.woLog('incline_walk_a', 'incline', '12'); await d.sync();
+    d.day.v = D3; d.woLog('incline_walk_a', 'incline', '13'); await d.sync();
+    assert.deepEqual(ids(c), ['incline_walk_a|', 'incline_walk_a|' + D2, 'incline_walk_a|' + D3]);
+    assert.equal(rec(c, 'incline_walk_a|' + D2).incline, '12');
+  });
+
+  test('history 8: accounts never mix, and a deleted account is not written back', async () => {
+    const c = makeCloud(), d = device(c, { workoutLog: {}, completedWorkouts: [] });
+    d.woLogSet('squat', 0, 'w', '100'); await d.sync();
+    d.env.currentUser = { uid: 'u2' };       // signed in as someone else, state not loaded yet
+    await d.sync();
+    assert.equal(c.docs['u2/workoutHistory'], undefined);
+    d.env._lastLoadedUid = 'u2'; d.state.workoutLog = {};
+    await d.sync();
+    assert.equal(d.hist().items.length, 0);
+    assert.equal(c.docs['u2/workoutHistory'], undefined, 'nothing to save, nothing written');
+    d.env._accountDeleted = true; d.state.workoutLog = { x: { cur: [{ w: '1', r: '1' }], curDate: D1 } };
+    await d.sync();
+    assert.equal(c.docs['u2/workoutHistory'], undefined);
+  });
+
+  test('history 9: a document in an unknown shape is left alone', async () => {
+    const c = makeCloud(); c.docs[DOC] = { v: 9, something: 'else' };
+    const d = device(c, { workoutLog: { squat: { cur: [{ w: '100', r: '10' }], curDate: D1 } }, completedWorkouts: [] });
+    await quiet(() => d.sync());
+    assert.deepEqual(c.docs[DOC], { v: 9, something: 'else' });
+  });
+
+  test('history 10: it stays out of the dashboard blob and is wiped with the account', () => {
+    assert.ok(!/state\.workoutHistory/.test(src));
+    const wipe = src.match(/^var UID_SCOPED_LS_PREFIXES=.*$/m)[0];
+    assert.ok(wipe.includes("'cpWorkoutHistory_'") && wipe.includes("'cpLastGood_workoutHistory_'"));
   });
 }

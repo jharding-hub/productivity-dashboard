@@ -342,6 +342,97 @@ function mergeWorkoutLog(local, cloud, preferLocal){
   return out;
 }
 
+// ── Workout history (docs/plans/workout-tool.md, step 3c, 2026-12-27) ─────
+// workoutLog keeps two sessions per exercise. Every session is ALSO kept in its
+// own Firestore doc, users/{uid}/data/workoutHistory:
+//   { v:1, items:[record], workouts:[completed-workout record] }
+// record = { id:'<exId>|<date>', ex, date, sets:[{w,r,u}] }
+//          or, for the incline walk, { id, ex, date, minutes, incline, u }
+// The id is built from the exercise and the day, so two devices (or the same
+// session captured twice) always make ONE record. An undated session has
+// date ''. A date is never guessed.
+function workoutHistoryFromLog(log){
+  var out = [];
+  log = log || {};
+  Object.keys(log).forEach(function(ex){
+    var e = log[ex];
+    if(!e) return;
+    if(e.cur || e.prev){
+      var ses = _woSessions(e);
+      Object.keys(ses).forEach(function(d){
+        out.push({ id: ex+'|'+d, ex: ex, date: d, sets: ses[d].map(function(s){ return Object.assign({w:'',r:''}, s); }) });
+      });
+    }else if(e.minutes || e.incline){
+      var d = e.date || '', rec = { id: ex+'|'+d, ex: ex, date: d };
+      ['minutes','incline','u'].forEach(function(k){ if(e[k]) rec[k] = e[k]; });
+      out.push(rec);
+    }else if(e.weight || e.reps){
+      // The old single row, not opened since: same reading as _woEntry().
+      var n = Math.min(3, Math.max(1, parseInt(e.sets,10)||1)), sets = [];
+      while(sets.length < n) sets.push({ w:String(e.weight||''), r:String(e.reps||'') });
+      out.push({ id: ex+'|', ex: ex, date: '', sets: sets });
+    }
+  });
+  return out;
+}
+
+function _woMergeRecord(l, c, preferLocal){
+  if(!l || !c) return l || c;
+  var lu = l.u || 0, cu = c.u || 0;
+  var localWins = lu !== cu ? lu > cu : preferLocal;
+  var out = localWins ? Object.assign({}, c, l) : Object.assign({}, l, c);
+  if(l.sets || c.sets){
+    var a = l.sets || [], b = c.sets || [];
+    out.sets = [];
+    for(var i=0;i<Math.max(a.length, b.length);i++) out.sets.push(_woMergeSet(a[i], b[i], preferLocal));
+  }
+  return out;
+}
+
+// Union of two histories. Nothing is ever dropped. preferLocal only decides a
+// tie between two different copies of a set that carry no newer stamp.
+function mergeWorkoutHistory(local, cloud, preferLocal){
+  local = local || {}; cloud = cloud || {};
+  var byId = Object.create(null), order = [];
+  (cloud.items || []).forEach(function(r){ if(r && r.id != null && !(r.id in byId)){ byId[r.id] = r; order.push(r.id); } });
+  (local.items || []).forEach(function(r){
+    if(!r || r.id == null) return;
+    if(!(r.id in byId)) order.push(r.id);
+    byId[r.id] = _woMergeRecord(r, byId[r.id], preferLocal);
+  });
+  return { items: order.map(function(id){ return byId[id]; }),
+           workouts: mergeById(local.workouts, cloud.workouts) };
+}
+
+// Same content, ignoring key order (Firestore returns map keys in its own
+// order) and record order. Used to skip a write that would change nothing.
+function sameWorkoutHistory(a, b){
+  function canon(v){
+    if(Array.isArray(v)) return v.map(canon);
+    if(v && typeof v === 'object'){
+      var o = {};
+      Object.keys(v).sort().forEach(function(k){ if(v[k] !== undefined) o[k] = canon(v[k]); });
+      return o;
+    }
+    return v;
+  }
+  function key(h){
+    h = h || {};
+    return JSON.stringify([h.items, h.workouts].map(function(arr){
+      return (arr || []).map(function(r){ return JSON.stringify(canon(r)); }).sort();
+    }));
+  }
+  return key(a) === key(b);
+}
+
+// How many records hold numbers. A session cleared on purpose stays stored (so
+// a stale copy can't bring it back) but is not counted.
+function workoutHistoryCount(h){
+  return ((h && h.items) || []).filter(function(r){
+    return r && (r.minutes || r.incline || (r.sets || []).some(_woSetFilled));
+  }).length;
+}
+
 // Reconcile a local state snapshot against a cloud snapshot. Returns ONLY the
 // fields it owns (the synced arrays + both merged tombstone maps) for the
 // caller to Object.assign onto state. Pure — never mutates its inputs.
@@ -446,7 +537,7 @@ function reconcileLifetimeCounter(inMemory, loadedValue, arrayFloor){
 // there; under Node's CommonJS loader it exposes the pure functions for
 // test/sync-merge.test.mjs.
 if(typeof module!=='undefined' && module.exports){
-  module.exports = { mergeWorkoutLog, _syncItemTime, mergeById, mergeTombstones, _dropTombstoned, mergeProjects, reconcileSync, reconcileLifetimeCounter, mergeDeviceHeartbeats, DEVICE_HEARTBEAT_MAX, SYNC_ACTIVE_ARRAYS, SYNC_UNION_ARRAYS,
+  module.exports = { workoutHistoryFromLog, mergeWorkoutHistory, sameWorkoutHistory, workoutHistoryCount, mergeWorkoutLog, _syncItemTime, mergeById, mergeTombstones, _dropTombstoned, mergeProjects, reconcileSync, reconcileLifetimeCounter, mergeDeviceHeartbeats, DEVICE_HEARTBEAT_MAX, SYNC_ACTIVE_ARRAYS, SYNC_UNION_ARRAYS,
                      mergeTombstoneFloor, isStaleForFloor, SYNC_VERSION, TOMBSTONE_STALE_MARGIN_MS,
                      pruneAllowed, pruneTombstones, TOMBSTONE_MAX_AGE_MS, DEVICE_IGNORE_STALE_DAYS };
 }

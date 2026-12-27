@@ -81,9 +81,17 @@ overwritten again.
   Unlike the other own-docs, each save must read, merge, then write, because two
   open devices would overwrite each other. Give each record the id
   `exId|date` so every device makes the same one. Warn before the 1 MiB limit.
-- Parts, one commit each: 3a merge sets (built), 3b account deletion in the
-  Worker, 3c the history doc, 3d recover sessions from older exports (optional).
-- Incline walk entries have no date. 3c adds one so they can be kept.
+- Parts, one commit each: 3a merge sets (live), 3b account deletion in the
+  Worker (live), 3c the history doc (built), 3d recover sessions from older
+  exports (optional).
+- 3c as built: pure rules in `public/sync-merge.js` (`workoutHistoryFromLog`,
+  `mergeWorkoutHistory`), saving in `_syncWorkoutHistory()` in `legacy.js`. It
+  runs at launch and 2 seconds after a log, and copies whatever `workoutLog`
+  holds, so logs from an old iPhone build are picked up too. A local mirror
+  covers offline use. A toast warns at 700 KB.
+- Incline walk entries now save a `date` (the day they were last logged).
+- Step 5 must also decide what happens to history records under the old
+  combined exercise ids. The history merge never drops a record.
 - A new doc also needs: its local key in `UID_SCOPED_LS_PREFIXES` (legacy.js),
   its name in `USER_DATA_DOCS` in centerpost-workers `jarvis/routes/account.js`
   so account deletion removes it (a Worker deploy, by Joe), and

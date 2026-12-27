@@ -19,11 +19,11 @@ import { readFileSync } from 'node:fs';
 import { after, before, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { initializeTestEnvironment } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { doc, getDoc, runTransaction, setDoc } from 'firebase/firestore';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { reconcileSync } = require('../public/sync-merge.js');
+const { reconcileSync, mergeWorkoutHistory, sameWorkoutHistory } = require('../public/sync-merge.js');
 
 let testEnv;
 
@@ -149,5 +149,27 @@ describe('two-client sync via the real Firestore emulator', () => {
     await writeState(B, Object.assign({}, localB, reconcileSync(localB, await readState(B))));
     const final = await readState(A);
     assert.deepEqual(final.workoutLog.squat.cur.map(s => s.w + '/' + s.r), ['100/10', '110/8', '/']);
+  });
+
+  it('workout history: two devices saving at once both land in the doc (made-up numbers)', async () => {
+    const HIST = (db) => doc(db, 'users/alice/data/workoutHistory');
+    const push = (db, mine) => runTransaction(db, async (tx) => {
+      const snap = await tx.get(HIST(db));
+      const cloud = snap.exists() ? snap.data() : { items: [], workouts: [] };
+      const out = mergeWorkoutHistory(mine, cloud, true);
+      if (!sameWorkoutHistory(out, cloud)) tx.set(HIST(db), { v: 1, items: out.items, workouts: out.workouts });
+    });
+    const D = '2026-01-05', none = { w: '', r: '' };
+    const r = (ex, sets) => ({ id: ex + '|' + D, ex, date: D, sets });
+    const A = deviceA(), B = deviceB();
+    const mineA = { items: [r('squat', [{ w: '100', r: '10', u: 5 }, none])], workouts: [{ id: 'wkA' }] };
+    const mineB = { items: [r('squat', [none, { w: '110', r: '8', u: 6 }]), r('press', [{ w: '60', r: '8', u: 6 }])], workouts: [{ id: 'wkB' }] };
+    await Promise.all([push(A, mineA), push(B, mineB)]);
+    const got = (await getDoc(HIST(A))).data();
+    assert.deepEqual(got.items.map(x => x.id).sort(), ['press|' + D, 'squat|' + D]);
+    assert.deepEqual(got.items.find(x => x.ex === 'squat').sets.map(s => s.w), ['100', '110']);
+    assert.deepEqual(got.workouts.map(x => x.id).sort(), ['wkA', 'wkB']);
+    // What Firestore hands back must count as "same", or every launch would write.
+    assert.ok(sameWorkoutHistory(mergeWorkoutHistory(mineA, got, true), got));
   });
 });
