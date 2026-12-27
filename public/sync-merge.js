@@ -280,7 +280,8 @@ function pruneTombstones(tomb, cutoffMs){
 //     legacy.js rolls cur into prev when it is not from today.
 //   - An exercise on only one side is kept. Removing an entry from the map is
 //     therefore NOT a deletion: the other copy would bring it back.
-function _woSetFilled(s){ return !!(s && (s.w || s.r)); }
+// t = the time Done was tapped. A done set with no numbers is still a real set.
+function _woSetFilled(s){ return !!(s && (s.w || s.r || s.t)); }
 
 function _woMergeSet(l, c, preferLocal){
   if(!l || !c) return Object.assign({w:'',r:''}, l || c);
@@ -346,7 +347,7 @@ function mergeWorkoutLog(local, cloud, preferLocal){
 // workoutLog keeps two sessions per exercise. Every session is ALSO kept in its
 // own Firestore doc, users/{uid}/data/workoutHistory:
 //   { v:1, items:[record], workouts:[completed-workout record] }
-// record = { id:'<exId>|<date>', ex, date, sets:[{w,r,u}] }
+// record = { id:'<exId>|<date>', ex, date, sets:[{w,r,u,t}] }
 //          or, for the incline walk, { id, ex, date, minutes, incline, u }
 // The id is built from the exercise and the day, so two devices (or the same
 // session captured twice) always make ONE record. An undated session has
@@ -427,6 +428,7 @@ function workoutHistoryImportable(bundle, history){
       rec.sets = r.sets.slice(0,20).map(function(s){
         var o = { w: txt(s && s.w), r: txt(s && s.r) };
         if(s && typeof s.u === 'number') o.u = s.u;
+        if(s && typeof s.t === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/.test(s.t)) o.t = s.t;
         return o;
       });
     }else{

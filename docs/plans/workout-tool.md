@@ -1,6 +1,7 @@
 # Workout tool and Personal Wellness panel
 
-Status: steps 1 to 6 of 10 done and checked on the web (2026-12-27). Next: step 7.
+Status: steps 1 to 6 of 10 done and checked on the web (2026-12-27). Step 7 is in
+three parts: 7a (Done buttons) is built, next is 7b.
 Still to check after the next web workout: an export should show it in
 `workoutHistory.workouts`.
 
@@ -184,6 +185,15 @@ Three parts, one commit each: 6a labels (done, checked on web), 6b "lb of help"
 - Plank times have been logged in the weight box. Ask Joe before moving them.
 
 ## Step 7: set times
+Three parts, one commit each: 7a Done button (built), 7b workout start and end,
+7c a fourth set row (ask Joe first).
+- 7a as built: `woSetDone()` saves `t` on the set, local time with its offset.
+  A set with only `t` counts as logged (`_woSetHasData`, `_woSetFilled`). "= last"
+  keeps today's times and never copies old ones. Old exports keep a valid `t`.
+  An iPhone build from before 7a drops the times when "= last" is tapped.
+- 7b plan: the end is saved by "Workout Completed"; the start is the earliest
+  `t` that day, blank if there is none. Also stop unticking from counting a
+  workout, and save the local day as `date`.
 - A Done button on each set saves the date and time in a standard format with
   the time zone. Tapping again clears it.
 - Save the workout start and end (see Decisions).

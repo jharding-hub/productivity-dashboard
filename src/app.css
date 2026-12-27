@@ -3270,6 +3270,8 @@ body:has(#loginGate:not(.hidden)) :is(#statusBar,#mobileTabBar,#axis-assistant-r
 .wo-log-input:focus{border-color:#0a3d8f;outline:none;box-shadow:0 0 0 2px rgba(10,61,143,0.15);}
 .wo-log-input::placeholder{color:#b0a898;font-weight:400;}
 .wo-log-label{font-size:calc(10px * var(--type-scale,1));color:#7a6a50;font-weight:600;text-transform:uppercase;letter-spacing:0.4px;}
+.wo-set-done{margin-left:auto;min-height:30px;padding:4px 10px;font:inherit;font-size:calc(12px * var(--type-scale,1));font-weight:700;white-space:nowrap;color:#4a3e28;background:#fff;border:1.5px solid #a09070;border-radius:var(--radius-sm);cursor:pointer;}
+.wo-set-done.is-done{color:#fff;background:#2f6b3a;border-color:#2f6b3a;}
 .wo-log-block{display:flex;flex-direction:column;gap:4px;}
 .wo-log-block .wo-log-label:first-child{min-width:34px;}
 .wo-log-last{font-size:calc(11px * var(--type-scale,1));color:#4a3e28;background:rgba(160,144,112,0.14);border-radius:var(--radius-sm);padding:3px 8px;margin-bottom:2px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;}

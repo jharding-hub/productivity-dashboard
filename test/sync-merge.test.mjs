@@ -1462,6 +1462,60 @@ test('FIX (new id + tombstone): the moved item exists once, only at its new loca
     phone.woLog('incline_walk_a', 'incline', '10');
     assert.ok(phone.state.workoutLog.incline_walk_a.u > 0);
   });
+
+  test('workout 12: Done saves a time with its zone, clears on a second tap, and both reach the other device', () => {
+    const src = readFileSync(new URL('../public/legacy.js', import.meta.url), 'utf8');
+    const grab = n => { const m = src.match(new RegExp('^function ' + n + '\\([\\s\\S]*?^\\}', 'm')); assert.ok(m, n + ' found'); return m[0]; };
+    const names = ['_woSetHasData', '_woStamp', '_woEntry', 'woLogSet', 'woSetDone', 'woCopyLast'];
+    const day = { v: D1 }, clock = { v: 1000 };
+    const device = () => {
+      const state = { workoutLog: {} };
+      class FakeDate extends Date { static now() { return clock.v++; } }
+      const api = new Function('state', 'save', 'toast', '_renderLogBlock', '_woLocalDayKey', '_woHistoryTouch', 'Date',
+        names.map(grab).join('\n') + ';return {' + names.join(',') + '};')(state, () => {}, () => {}, () => '', () => day.v, () => {}, FakeDate);
+      return { state, ...api };
+    };
+    const phone = device(), mac = device();
+    phone.woLogSet('squat', 0, 'w', '100');
+    phone.woSetDone('squat', 0);
+    const set = () => phone.state.workoutLog.squat.cur[0];
+    assert.match(set().t, /^2026-01-05T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/);
+    assert.equal(set().w, '100', 'numbers untouched');
+    mac.state.workoutLog = merge(phone.state, mac.state);
+    assert.equal(mac.state.workoutLog.squat.cur[0].t, set().t, 'same time on the other device');
+    mac.woSetDone('squat', 0);
+    phone.state.workoutLog = merge(phone.state, mac.state);
+    assert.ok(!('t' in set()), 'the clear reaches the first device');
+    assert.equal(set().w, '100');
+
+    // No numbers at all: still a session, and it rolls over the next day.
+    phone.woSetDone('push_up', 1);
+    assert.ok(merge(phone.state, {}).push_up.cur[1].t);
+    phone.woSetDone('squat', 0);
+    const old = set().t;
+    day.v = D2;
+    phone.woSetDone('squat', 1);
+    const today = set2 => phone.state.workoutLog.squat.cur[set2].t;
+    const t2 = today(1);
+    phone.woCopyLast('squat');
+    assert.equal(phone.state.workoutLog.squat.prev[0].t, old, 'time kept in prev');
+    assert.equal(today(0), undefined, '"= last" does not copy an old time');
+    assert.equal(today(1), t2, '"= last" keeps a time saved today');
+    phone._woEntry('push_up');
+    assert.ok(phone.state.workoutLog.push_up.prev[1].t);
+    assert.deepEqual(phone.state.workoutLog.push_up.cur.map(x => x.t), [undefined, undefined, undefined]);
+  });
+
+  test('workout 13: history and old exports keep a real set time and refuse a bad one', () => {
+    const SM = require('../public/sync-merge.js');
+    const t = '2026-01-05T17:30:00-05:00';
+    const bundle = { data: { workoutHistory: { items: [{ id: 'x', ex: 'push_up', date: D1, sets: [{ w: '', r: '', t }, { w: '1', r: '2', t: '<b>5pm</b>' }] }] } } };
+    const [rec] = SM.workoutHistoryImportable(bundle, { items: [] });
+    assert.equal(rec.sets[0].t, t);
+    assert.ok(!('t' in rec.sets[1]));
+    assert.equal(SM.workoutHistoryFromLog({ push_up: { cur: [{ w: '', r: '', t, u: 1 }], curDate: D1 } })[0].sets[0].t, t);
+    assert.equal(SM.workoutHistoryCount({ items: [{ sets: [{ w: '', r: '', t }] }] }), 1);
+  });
 }
 
 // ── Workout history doc (docs/plans/workout-tool.md, step 3c) ────────────

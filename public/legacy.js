@@ -15443,6 +15443,8 @@ function _renderExercise(ex,slotId){
 // }
 // u = time (ms) the set was last changed. Every site that changes a set must
 // stamp it: mergeWorkoutLog (sync-merge.js) keeps the newer copy of each set.
+// t = when Done was tapped, local time with its offset ('2026-01-05T17:30:00-05:00').
+// Absent on sets that were never marked done. Never fill in a guess.
 // Legacy entries were a single {weight,reps,sets} that got overwritten every
 // session, so progressive overload was invisible. Migration turns that one
 // row into `prev` so it shows as "Last time" and the inputs start empty.
@@ -15453,8 +15455,17 @@ function _woLocalDayKey(d){
   d=d||new Date();
   return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 }
+// A set marked done with no numbers (a bodyweight move) counts as logged.
 function _woSetHasData(sets){
-  return (sets||[]).some(function(x){return x&&(x.w||x.r);});
+  return (sets||[]).some(function(x){return x&&(x.w||x.r||x.t);});
+}
+// This moment as local time plus its UTC offset: '2026-01-05T17:30:00-05:00'.
+function _woStamp(d){
+  d=d||new Date();
+  var p=function(n){return String(n).padStart(2,'0');};
+  var off=-d.getTimezoneOffset(),a=Math.abs(off);
+  return _woLocalDayKey(d)+'T'+p(d.getHours())+':'+p(d.getMinutes())+':'+p(d.getSeconds())
+    +(off<0?'-':'+')+p(Math.floor(a/60))+':'+p(a%60);
 }
 function _woEntry(exId){
   if(!state.workoutLog)state.workoutLog={};
@@ -15626,7 +15637,9 @@ function _renderLogBlock(exId,top){
       if(timed&&x.r)return (x.w?esc(x.w)+'×':'')+esc(x.r)+' sec';
       return esc(x.w||'?')+(help?' lb help × ':'×')+esc(x.r||'?');
     });
-    html+='<div class="wo-log-last">Last time'+(e.prevDate?' ('+_woFmtDate(e.prevDate)+')':'')+': '+parts.join(' · ')
+    // Done was tapped but no numbers were typed: there is nothing to copy.
+    if(!parts.length)html+='<div class="wo-log-last">Last time'+(e.prevDate?' ('+_woFmtDate(e.prevDate)+')':'')+': '+prev.filter(function(x){return x.t;}).length+' done, no numbers</div>';
+    else html+='<div class="wo-log-last">Last time'+(e.prevDate?' ('+_woFmtDate(e.prevDate)+')':'')+': '+parts.join(' · ')
       +' <button type="button" class="wo-log-copy" onclick="woCopyLast(\''+exId+'\',this)" title="Fill today\'s sets with last time\'s numbers">= last</button></div>';
   }
   // All 3 sets at the top of the range last time, with help still to take off.
@@ -15642,9 +15655,24 @@ function _renderLogBlock(exId,top){
       +'<span class="wo-log-label">×</span>'
       +'<input class="wo-log-input" type="number" inputmode="numeric" placeholder="'+esc(pl.r||(timed?'sec':'reps'))+'" value="'+esc(c.r||'')+'" oninput="woLogSet(\''+exId+'\','+i+',\'r\',this.value)" title="'+(timed?'Seconds':'Reps')+', set '+(i+1)+'">'
       +(timed?'<span class="wo-log-label">sec</span>':'')
+      +'<button type="button" class="wo-set-done'+(c.t?' is-done':'')+'" aria-pressed="'+(c.t?'true':'false')+'" aria-label="Set '+(i+1)+' done" onclick="woSetDone(\''+exId+'\','+i+',this)" title="'+(c.t?'Tap to clear the time':'Save the time you finished this set')+'">'
+      +(c.t?'✓ '+esc(new Date(c.t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})):'Done')+'</button>'
       +'</div>';
   }
   return html;
+}
+// Done on a set: saves the time, or clears it when it is already there. The
+// numbers are left alone. Stamps u so that a clear reaches other devices too.
+function woSetDone(exId,idx,btn){
+  var s=_woEntry(exId).cur[idx];
+  if(s.t)delete s.t;
+  else s.t=_woStamp();
+  s.u=Date.now();
+  state.workoutLog[exId].curDate=_woLocalDayKey();
+  save();
+  _woHistoryTouch();
+  var block=btn&&btn.closest('.wo-log-block');
+  if(block)block.innerHTML=_renderLogBlock(exId,block.dataset.top);
 }
 function woLogSet(exId,idx,field,val){
   var e=_woEntry(exId);
@@ -15657,7 +15685,12 @@ function woLogSet(exId,idx,field,val){
 function woCopyLast(exId,btn){
   var e=_woEntry(exId);
   if(!_woSetHasData(e.prev))return;
-  e.cur=[0,1,2].map(function(i){var p=(e.prev||[])[i]||{};return {w:p.w||'',r:p.r||'',u:Date.now()};});
+  // Last time's numbers, but today's Done times: never last time's.
+  e.cur=[0,1,2].map(function(i){
+    var p=(e.prev||[])[i]||{},t=(e.cur[i]||{}).t,s={w:p.w||'',r:p.r||'',u:Date.now()};
+    if(t)s.t=t;
+    return s;
+  });
   e.curDate=_woLocalDayKey();
   save();
   _woHistoryTouch();
