@@ -15218,14 +15218,7 @@ function woSetDay(idx){WO_ACTIVE_DAY=idx;renderWorkout();}
 // weather-day option (indoor cardio) or a short option (15-min mobility)
 // would have had to be added twice and could drift out of sync.
 var WO_RECOVERY_ACTIVITIES={
-  walk:{
-    icon:'&#127939;',name:'Walk',
-    desc:'45 minutes at a conversational, Zone 2 pace (100–120 bpm). The gold standard for aerobic base building and active recovery.',
-    options:[
-      'Flat neighborhood or trail -- maintain easy breathing','Treadmill incline 3–5% for extra challenge without impact',
-      'Aim for 4,000–6,000 steps minimum','Swing your arms naturally -- activates core and improves gait'
-    ]
-  },
+  cardio:{icon:'&#127939;',name:'Cardio',cardio:true},   // body from _renderCardio()
   hike:{
     icon:'&#9968;',name:'Hike',
     desc:'45–60 minutes on uneven terrain. Improves balance, recruits stabilizers, and burns more calories than flat walking at the same pace.',
@@ -15243,14 +15236,6 @@ var WO_RECOVERY_ACTIVITIES={
       'Child\'s pose wide -- lat stretch','Cat-cow × 10 -- spinal decompression after deadlifts'
     ]
   },
-  indoor:{
-    icon:'&#128692;',name:'Indoor Cardio',
-    desc:'30–45 minutes on a bike, rower, or elliptical at a Zone 2 pace. Same aerobic-base benefit as the walk/hike, for a weather day or when you can\'t get outside.',
-    options:[
-      'Bike or elliptical: steady spin, conversational effort','Rower: focus on the leg-drive-first stroke, not arms-first',
-      'Keep effort at "could hold a conversation" the whole time','TV/podcast time -- this one\'s made for zoning out'
-    ]
-  },
   mobility15:{
     icon:'&#9201;',name:'15-Min Mobility',
     desc:'A short option for days you only have a few minutes -- hits the same areas as the full Yoga/Mobility session in less time.',
@@ -15260,14 +15245,55 @@ var WO_RECOVERY_ACTIVITIES={
     ]
   }
 };
+// -- Cardio entry (docs/plans/workout-tool.md, step 8) ------------------------
+// Each type's last numbers live in state.workoutLog[id] and are saved by woLog(),
+// so they sync like the incline warm-up: the newer entry wins.
+// The field names are deliberately not `minutes` / `incline`: workoutHistoryFromLog
+// (also in iPhone builds from before this) would file those as a workout, and
+// numbers sitting in the form are not a finished one.
+// Field = [key, label, starting value].
+var WO_CARDIO={
+  cardio_treadmill:{name:'Treadmill incline walk',fields:[['min','Minutes','30'],['inc','Incline %','12'],['mph','Speed mph','3']]},
+  cardio_weighted_walk:{name:'Weighted walk',fields:[['min','Minutes'],['lb','Pack lb'],['mi','Distance mi']]},
+  cardio_run:{name:'Running',fields:[['min','Minutes'],['mi','Distance mi'],['inc','Incline %']]},
+  cardio_elliptical:{name:'Elliptical',fields:[['min','Minutes'],['res','Resistance'],['inc','Incline']]},
+  cardio_step_mill:{name:'Step mill',fields:[['min','Minutes'],['lvl','Level'],['floors','Floors']]},
+  cardio_spin_bike:{name:'Spin bike',fields:[['min','Minutes'],['res','Resistance'],['rpm','Cadence rpm']]}
+};
+// The type logged most recently, or the first one.
+function _woCardioLast(){
+  var log=state.workoutLog||{},ids=Object.keys(WO_CARDIO);
+  return ids.reduce(function(best,id){return ((log[id]||{}).u||0)>((log[best]||{}).u||0)?id:best;},ids[0]);
+}
+function _renderCardioFields(id){
+  var log=(state.workoutLog&&state.workoutLog[id])||{};
+  return WO_CARDIO[id].fields.map(function(f){
+    var v=log[f[0]]===undefined?(f[2]||''):log[f[0]];
+    return '<label class="wo-cardio-row"><span>'+f[1]+'</span>'
+      +'<input class="wo-log-input" type="number" min="0" step="any" inputmode="decimal" value="'+esc(v)+'" oninput="woLog(\''+id+'\',\''+f[0]+'\',this.value)"></label>';
+  }).join('');
+}
+function _renderCardio(){
+  var cur=_woCardioLast();
+  return '<div class="wo-activity-detail">'
+    +'<label class="wo-cardio-row"><span>Cardio type</span>'
+    +'<select class="wo-ex-select" onchange="woCardioChanged(this)">'
+    +Object.keys(WO_CARDIO).map(function(id){return '<option value="'+id+'"'+(id===cur?' selected':'')+'>'+WO_CARDIO[id].name+'</option>';}).join('')
+    +'</select></label>'
+    +'<div class="wo-cardio-fields">'+_renderCardioFields(cur)+'</div>'
+    +'</div>';
+}
+function woCardioChanged(sel){
+  sel.closest('.wo-activity-detail').querySelector('.wo-cardio-fields').innerHTML=_renderCardioFields(sel.value);
+}
 function _renderWalkDay(){
   var dayName=WO_DAYS[WO_ACTIVE_DAY].label;
-  var activeActivity=WO_ACTIVE_DAY===5?'hike':'walk'; // Saturday default hike, others walk
+  var activeActivity='cardio';
   var activities=WO_RECOVERY_ACTIVITIES;
 
   var html='<div class="wo-recovery-header">&#127807; '+dayName+' -- Active Recovery</div>'
     +'<div class="wo-activity-tabs">';
-  ['walk','hike','yoga','indoor','mobility15'].forEach(function(key){
+  ['cardio','hike','yoga','mobility15'].forEach(function(key){
     var a=activities[key];
     var cls='wo-activity-tab'+(key===activeActivity?' active':'');
     html+='<button class="'+cls+'" onclick="woSwitchActivity(this,\''+key+'\')">'
@@ -15281,13 +15307,13 @@ function _renderWalkDay(){
 }
 
 function _renderActivityDetail(a){
-  var optHtml=a.options.map(function(o){return '<div class="wo-activity-option">'+o+'</div>';}).join('');
-  return '<div class="wo-activity-detail">'
+  var optHtml=(a.options||[]).map(function(o){return '<div class="wo-activity-option">'+o+'</div>';}).join('');
+  return (a.cardio?_renderCardio():'<div class="wo-activity-detail">'
     +'<div class="wo-activity-icon">'+a.icon+'</div>'
     +'<div class="wo-activity-name">'+a.name+'</div>'
     +'<div class="wo-activity-desc">'+a.desc+'</div>'
     +'<div class="wo-activity-options"><div class="wo-activity-options-title">How to do it well</div>'+optHtml+'</div>'
-    +'</div>'
+    +'</div>')
     +'<div class="wo-complete-section">'
     +'<label class="wo-complete-label">'
     +'<input type="checkbox" onclick="completeWorkout(\'recovery\','+WO_ACTIVE_DAY+',this)"> ✓ Recovery Completed'

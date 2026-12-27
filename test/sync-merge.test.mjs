@@ -1581,6 +1581,33 @@ test('FIX (new id + tombstone): the moved item exists once, only at its new loca
     assert.doesNotMatch(api._renderLogBlock('assisted', 8, 4), /less help/);
   });
 
+  test('workout 15: cardio numbers are remembered, sync, and are not filed as a workout', () => {
+    const src = readFileSync(new URL('../public/legacy.js', import.meta.url), 'utf8');
+    const grab = n => { const m = src.match(new RegExp('^function ' + n + '\\([\\s\\S]*?^\\}', 'm')); assert.ok(m, n + ' found'); return m[0]; };
+    const table = src.match(/^var WO_CARDIO=\{[\s\S]*?^\};/m)[0];
+    const names = ['_woCardioLast', '_renderCardioFields', '_renderCardio', 'woLog'];
+    const device = () => {
+      const state = { workoutLog: {} };
+      return { state, ...new Function('state', 'save', 'esc', '_woLocalDayKey', '_woHistoryTouch',
+        table + names.map(grab).join('\n') + ';return {WO_CARDIO,' + names.join(',') + '};')(state, () => {}, String, () => D1, () => {}) };
+    };
+    const values = html => [...html.matchAll(/ value="([^"]*)" oninput/g)].map(m => m[1]);
+    const phone = device(), mac = device();
+    assert.equal(Object.keys(phone.WO_CARDIO).length, 6);
+    assert.equal(phone._woCardioLast(), 'cardio_treadmill');
+    assert.deepEqual(values(phone._renderCardioFields('cardio_treadmill')), ['30', '12', '3']);
+    phone.woLog('cardio_treadmill', 'min', '35');
+    assert.deepEqual(values(phone._renderCardioFields('cardio_treadmill')), ['35', '12', '3'], 'untouched fields keep their start value');
+    phone.woLog('cardio_treadmill', 'inc', '');
+    assert.deepEqual(values(phone._renderCardioFields('cardio_treadmill')), ['35', '', '3'], 'a cleared field stays cleared');
+    phone.woLog('cardio_run', 'mi', '2.5');
+    phone.state.workoutLog.cardio_run.u += 1000;
+    mac.state.workoutLog = merge(phone.state, mac.state);
+    assert.equal(mac._woCardioLast(), 'cardio_run', 'opens on the type used last');
+    assert.deepEqual(values(mac._renderCardioFields('cardio_run')), ['', '2.5', '']);
+    assert.deepEqual(require('../public/sync-merge.js').workoutHistoryFromLog(mac.state.workoutLog), []);
+  });
+
   test('workout 13: history and old exports keep a real set time and refuse a bad one', () => {
     const SM = require('../public/sync-merge.js');
     const t = '2026-01-05T17:30:00-05:00';

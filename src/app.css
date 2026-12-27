@@ -3293,6 +3293,9 @@ body:has(#loginGate:not(.hidden)) :is(#statusBar,#mobileTabBar,#axis-assistant-r
 .wo-activity-options{margin-top:10px;border-top:1px solid #d0e0c8;padding-top:10px;}
 .wo-activity-options-title{font-size:calc(10px * var(--type-scale,1));font-weight:700;text-transform:uppercase;letter-spacing:0.5px;color:#5a7a5a;margin-bottom:6px;}
 .wo-activity-option{font-size:calc(12px * var(--type-scale,1));color:#2a6a3a;padding:3px 0;display:flex;align-items:flex-start;gap:6px;}
+.wo-cardio-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 0;font-size:calc(13px * var(--type-scale,1));font-weight:600;color:#1a4a2a;}
+.wo-cardio-row .wo-log-input{width:88px;min-height:36px;}
+.wo-cardio-row .wo-ex-select{min-width:0;}
 .wo-activity-option::before{content:'•';color:#3a9a5a;font-weight:700;flex-shrink:0;}
 .wo-complete-section{margin-top:16px;padding-top:12px;border-top:2px solid #c8bfa8;text-align:center;}
 .wo-complete-label{display:inline-flex;align-items:center;gap:8px;font-size:calc(14px * var(--type-scale,1));font-weight:600;color:#4a3e28;cursor:pointer;padding:8px 16px;background:#f5f3ed;border:1.5px solid #c8bfa8;border-radius:var(--radius-sm);transition:all 0.2s;}
