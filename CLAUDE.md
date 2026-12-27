@@ -23,10 +23,10 @@ Two repos:
     (Axis/Jarvis). Verifies Firebase ID tokens via Google JWKs.
     KV per-UID rate limit: 20 requests / 60s rolling window.
   - centerpost-guardian — daily behavioral-monitoring cron (10:15 UTC),
-    email alerts via SendGrid. Endpoints: /security-sweep (sends email),
+    email alerts through Cloudflare Email Service. Endpoints: /security-sweep (sends email),
     /security-sweep-data (returns JSON, no email).
   - centerpost-sentinel — uptime monitoring, Twilio SMS alerts.
-  - centerpost-pulse    — daily briefing emails via SendGrid.
+  - centerpost-pulse    — daily briefing emails through Cloudflare Email Service.
 - Auth + data: Firebase Auth + Firestore.
 - docs/architecture.html is a self-contained interactive map of the whole
   system (front end, hosting, Workers, data, security practices, deploy
