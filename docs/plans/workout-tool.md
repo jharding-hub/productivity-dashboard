@@ -1,7 +1,6 @@
 # Workout tool and Personal Wellness panel
 
-Status: steps 1 to 6 of 10 done (2026-12-27). Next: step 7. Step 6c still needs
-Joe's check on the web.
+Status: steps 1 to 6 of 10 done and checked on the web (2026-12-27). Next: step 7.
 Still to check after the next web workout: an export should show it in
 `workoutHistory.workouts`.
 
