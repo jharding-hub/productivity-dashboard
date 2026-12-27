@@ -1727,6 +1727,9 @@ body.unlocked .date-editable{border-bottom-color:var(--border);}
 /* ═══ JARVIS CHAT PANEL ═══ */
 .jarvis-panel{position:fixed;bottom:128px;right:24px;width:min(400px,calc(100vw - 32px));height:min(540px,calc(100vh - 120px));background:var(--surface);border:1.5px solid #5be8ff;border-radius:16px;box-shadow:0 12px 40px rgba(0,0,0,0.5),0 0 0 1px rgba(91,232,255,0.15),0 0 28px rgba(91,232,255,0.15);z-index:901;display:flex;flex-direction:column;overflow:hidden;transform:translateY(20px) scale(0.96);opacity:0;pointer-events:none;transition:transform 0.25s ease,opacity 0.25s ease;}
 .jarvis-panel.open{transform:translateY(0) scale(1);opacity:1;pointer-events:all;}
+/* Set by AxisAssistant.jsx while the phone keyboard is up. */
+.jarvis-panel.kb-open{--kb-gap:max(env(safe-area-inset-top),8px);top:calc(var(--vv-top) + var(--kb-gap));bottom:auto;height:calc(var(--vv-height) - var(--kb-gap) - 8px);}
+body.capacitor-native .jarvis-panel.kb-open{--kb-gap:max(env(safe-area-inset-top),46px);}
 
 .jarvis-panel-header{display:flex;align-items:center;gap:10px;padding:12px 16px;background:linear-gradient(135deg,rgba(91,232,255,0.1),rgba(91,232,255,0.04));border-bottom:1px solid rgba(91,232,255,0.25);flex-shrink:0;}
 .jarvis-panel-title{flex:1;font-family:'Fraunces',serif;font-size:calc(17px * var(--type-scale,1));font-weight:600;color:#5be8ff;letter-spacing:0.3px;text-shadow:0 0 8px rgba(91,232,255,0.4);}

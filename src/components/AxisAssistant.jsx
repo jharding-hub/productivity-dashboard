@@ -1,4 +1,27 @@
+import { useEffect } from 'react';
+
+// On a touch screen the keyboard covers the bottom of the page and iOS slides
+// the rest up, which pushed this panel's title and close button off screen.
+// While the panel has focus, size it to the part of the screen still visible.
+function useFitAboveKeyboard() {
+  useEffect(() => {
+    const vv = window.visualViewport;
+    const panel = document.getElementById('jarvisPanel');
+    if (!vv || !panel || !window.matchMedia('(pointer: coarse)').matches) return;
+    const fit = () => {
+      const typing = document.activeElement?.id === 'jarvisInput';
+      panel.classList.toggle('kb-open', typing);
+      panel.style.setProperty('--vv-top', `${vv.offsetTop}px`);
+      panel.style.setProperty('--vv-height', `${vv.height}px`);
+    };
+    const events = [[vv, 'resize'], [vv, 'scroll'], [panel, 'focusin'], [panel, 'focusout']];
+    events.forEach(([target, name]) => target.addEventListener(name, fit));
+    return () => events.forEach(([target, name]) => target.removeEventListener(name, fit));
+  }, []);
+}
+
 export default function AxisAssistant() {
+  useFitAboveKeyboard();
   return (
     <>
       <button className="jarvis-fab" id="jarvisFab" onClick={() => window.toggleJarvis()} title="Axis — AI Assistant">
