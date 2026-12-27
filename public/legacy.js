@@ -14429,7 +14429,7 @@ var WO_EXERCISES={
     steps:['DBs at sides. Step forward into a lunge.','Back knee drops toward floor without touching.','Step the back foot up to meet the front.','Continue forward alternating legs.'],
     tip:'Excellent for space and athleticism. 10 reps each leg.',
     alts:['goblet_squat','db_front_squat','leg_press','hack_squat','box_squat','sumo_squat','smith_squat','wall_sit','step_ups']},
-  wall_sit:{name:'Wall Sit',muscles:'Quads (isometric) · Glutes · Core',
+  wall_sit:{name:'Wall Sit',timed:true,muscles:'Quads (isometric) · Glutes · Core',
     steps:['Back flat against a wall, feet about 2 ft out, hip-width.','Slide down until thighs are parallel, knees at 90°.','Press through heels -- back stays glued to the wall.','Hold for time. 30–60 s per set.'],
     tip:'Add a DB on your thighs or sink lower to progress. Perfect when every rack is taken.',
     alts:['goblet_squat','db_front_squat','leg_press','hack_squat','box_squat','sumo_squat','smith_squat','walking_lunge','step_ups']},
@@ -14680,11 +14680,12 @@ var WO_EXERCISES={
     alts:['rdl','db_deadlift','hip_thrust','kb_swing','stiff_leg_dl','sumo_rdl','good_morning','cable_pull_through','nordic_curl']},
 
   // -- CORE (anti-extension, anti-rotation, anti-lateral flexion) --
-  plank:{name:'Plank',muscles:'Core (anti-extension) · Glutes · Shoulders',
+  // timed: the second log box holds seconds, not reps (still saved as r).
+  plank:{name:'Plank',timed:true,muscles:'Core (anti-extension) · Glutes · Shoulders',
     steps:['Forearms on floor, elbows under shoulders. Feet hip-width.','Body straight line head to heels.','Squeeze glutes and brace abs hard -- no sagging hips.','Breathe steadily. Hold for time.'],
     tip:'Quality over duration. 30 seconds with perfect form beats 2 minutes with sagging hips. Progress by adding load (plate on back).',
     alts:['side_plank','dead_bug','pallof_press','ab_wheel','hanging_knee_raise','farmer_carry','suitcase_carry']},
-  side_plank:{name:'Side Plank',muscles:'Obliques · QL · Glute Medius',
+  side_plank:{name:'Side Plank',timed:true,muscles:'Obliques · QL · Glute Medius',
     steps:['Lie on side. Forearm on floor, elbow under shoulder.','Lift hips so body is straight line from ankle to head.','Top arm reaches toward ceiling or rests on hip.','Hold for time, then switch sides.'],
     tip:'Anti-lateral flexion is often neglected. Crucial for spine stability under one-sided loads (think patient carries).',
     alts:['plank','dead_bug','pallof_press','ab_wheel','hanging_knee_raise','suitcase_carry']},
@@ -14706,15 +14707,15 @@ var WO_EXERCISES={
     alts:['plank','side_plank','dead_bug','pallof_press','ab_wheel']},
 
   // -- LOADED CARRIES (occupational -- grip + core + gait under load) --
-  farmer_carry:{name:'Farmer carry',muscles:'Grip · Core · Traps · Forearms · Glutes',
+  farmer_carry:{name:'Farmer carry',timed:true,muscles:'Grip · Core · Traps · Forearms · Glutes',
     steps:['Heavy DBs or KBs at sides. Stand tall, shoulders pulled back.','Walk forward with normal gait. Do NOT shuffle.','Brace core, breathe steady. No side-bending.','Carry for distance or time.'],
     tip:'Single most occupationally relevant exercise for first responders. Pair patient transfers and gear carries with this. Start ~25% bodyweight per hand, build up.',
     alts:['suitcase_carry','kb_rack_carry','overhead_carry','plank','side_plank','pallof_press']},
-  suitcase_carry:{name:'Suitcase Carry',muscles:'Core (anti-lateral flexion) · Grip · Obliques · QL',
+  suitcase_carry:{name:'Suitcase Carry',timed:true,muscles:'Core (anti-lateral flexion) · Grip · Obliques · QL',
     steps:['One heavy DB or KB in ONE hand. Other hand free.','Walk tall -- do NOT let weighted side dip down.','Active brace against the asymmetric load.','Carry for distance, then switch sides.'],
     tip:'The unbalanced load forces obliques and QL to work hard. Direct training for one-sided carries like jump bags or scene gear.',
     alts:['farmer_carry','overhead_carry','side_plank','pallof_press','plank']},
-  overhead_carry:{name:'Overhead Carry',muscles:'Shoulders · Core · Upper Back · Grip',
+  overhead_carry:{name:'Overhead Carry',timed:true,muscles:'Shoulders · Core · Upper Back · Grip',
     steps:['Press DB or KB overhead with one or both arms.','Lock arms out -- bicep by ear.','Walk forward maintaining the lockout.','Tight core, ribs down, no arching back.'],
     tip:'Tests shoulder stability and overhead mobility under fatigue. Start light. Excellent for overhead reach jobs (extrication, hose pulls).',
     alts:['farmer_carry','suitcase_carry','plank','pallof_press','db_shoulder_press','dumbbell_shoulder_press']},
@@ -14804,7 +14805,7 @@ var WO_EXERCISES={
     steps:['Push-up start, then pike hips up -- body in inverted V.','Bend elbows, lower head toward floor between hands.','Press back up to pike position.','Higher feet = more shoulder load.'],
     tip:'Bodyweight overhead press substitute. Building block toward handstand push-ups.',
     alts:['handstand_hold','push_up','decline_push_up','db_shoulder_press','dumbbell_shoulder_press']},
-  handstand_hold:{name:'Wall Handstand Hold',muscles:'Shoulders · Core · Wrists',
+  handstand_hold:{name:'Wall Handstand Hold',timed:true,muscles:'Shoulders · Core · Wrists',
     steps:['Hands on floor 6" from wall, kick up to handstand.','Heels touch wall, stack joints (wrists, elbows, shoulders, hips, ankles).','Push floor away -- no shoulder shrug.','Hold for time.'],
     tip:'Build static strength before handstand push-ups. Quality holds > sloppy reps.',
     alts:['pike_push_up','db_shoulder_press','dumbbell_shoulder_press','plank']},
@@ -14872,7 +14873,11 @@ var WO_EXERCISES={
     steps:['Rope handles in each hand, rope behind feet.','Small jumps, just clearing the rope.','Light on toes, knees soft.','Wrists turn the rope, not arms.'],
     tip:'Most underrated cardio tool. 10 min jump rope ≈ 30 min jogging at higher impact efficiency.',
     alts:['jumping_jack','high_knees','box_jump','mountain_climber']},
-  hollow_hold:{name:'Hollow Body Hold',muscles:'Deep Core · Hip Flexors',
+  overhand_hang:{name:'Overhand hang',timed:true,muscles:'Grip · Forearms · Lats · Shoulders',
+    steps:['Grip a pull-up bar, palms facing away, hands shoulder-width.','Hang with arms straight, feet off the floor.','Shoulders lightly pulled down, ribs down, no swinging.','Hold for time. Step down, don\'t drop.'],
+    tip:'Stop before your grip gives out. Keep feet on a box to take some weight off if needed.',
+    alts:['bear_crawl','plank','hollow_hold','hanging_knee_raise']},
+  hollow_hold:{name:'Hollow Body Hold',timed:true,muscles:'Deep Core · Hip Flexors',
     steps:['Lie on back. Arms overhead, legs straight.','Lift shoulders and legs off floor, lower back pressed into floor.','Hold the "banana" position.','Breathe steadily. Hold for time.'],
     tip:'Gymnastics staple. Foundation for advanced bodyweight skills. Lower back must stay glued to floor.',
     alts:['plank','dead_bug','hanging_knee_raise','ab_wheel']},
@@ -14947,7 +14952,7 @@ var WO_EXERCISES={
     steps:['Hold the KB upside down (bell up, bottom of the handle in your palm).','Press overhead while gripping hard to keep the bell from tipping.','Lower with control -- if it starts to tip, that\'s the set.','Start very light -- the instability is the point.'],
     tip:'Trades raw load for shoulder-stability demand. A great kettlebell substitute for lateral raise / shoulder isolation work when there\'s no dumbbell rack.',
     alts:['lateral_raise','db_shoulder_press','dumbbell_shoulder_press','arnold_press','cable_lateral','kb_clean_press']},
-  kb_rack_carry:{name:'KB Rack Carry',muscles:'Core (anti-lateral-flexion) · Upper Back · Grip · Occupational Strength',
+  kb_rack_carry:{name:'KB Rack Carry',timed:true,muscles:'Core (anti-lateral-flexion) · Upper Back · Grip · Occupational Strength',
     steps:['Clean one or two KBs to the front rack position.','Walk a set distance or hold for time, torso tall, ribs down.','Single KB: resist leaning toward the loaded side -- that\'s the anti-lateral-flexion work.','Set the bell down with control between sets.'],
     tip:'The kettlebell answer to a farmer carry when there\'s no dumbbell rack -- same grip/core/occupational carryover.',
     alts:['farmer_carry','suitcase_carry','overhead_carry','pallof_press']},
@@ -14968,7 +14973,7 @@ var WO_EQUIPMENT={
   'Weight machine':['db_incline','pec_deck','smith_bench','chest_press_machine','leg_press','smith_squat','pullups','t_bar_row','leg_curl','machine_shoulder','overhead_press_machine','tricep_machine','machine_curl','standing_calf_raise','seated_calf_raise','reverse_pec_deck'],
   'Cable machine':['cable_chest','cable_crossover','cable_fly','lat_pulldown','cable_row','straight_arm_pulldown','close_grip_pulldown','cable_pull_through','cable_lateral','face_pull','cable_pushdown','cable_overhead_tri','tricep_pushdown','cable_curl','cable_hammer_curl','pallof_press'],
   'Kettlebell':['kb_swing','kb_turkish_getup','kb_clean_press','kb_windmill','kb_renegade_row','kb_halo','kb_gladiator','kb_double_deadlift','kb_double_front_squat','kb_gorilla_row','kb_bottoms_up_press','kb_rack_carry'],
-  'Bodyweight':['pushup_weighted','dips_chest','dip','wall_sit','pullup','ring_row','nordic_curl','bench_dip','plank','side_plank','dead_bug','ab_wheel','hanging_knee_raise','chin_up','push_up','incline_push_up','decline_push_up','diamond_push_up','pike_push_up','handstand_hold','inverted_row','bw_squat','jump_squat','pistol_progression','lunge_bw','jump_lunge','glute_bridge','single_leg_glute_bridge','burpee','mountain_climber','bear_crawl','crab_walk','high_knees','jumping_jack','box_jump','jump_rope','hollow_hold','tabata_burpees','tabata_mountain_climbers','emom_squats','amrap_full_body','sprint_intervals'],
+  'Bodyweight':['pushup_weighted','dips_chest','dip','wall_sit','pullup','ring_row','nordic_curl','bench_dip','plank','side_plank','dead_bug','ab_wheel','hanging_knee_raise','chin_up','push_up','incline_push_up','decline_push_up','diamond_push_up','pike_push_up','handstand_hold','inverted_row','bw_squat','jump_squat','pistol_progression','lunge_bw','jump_lunge','glute_bridge','single_leg_glute_bridge','burpee','mountain_climber','bear_crawl','crab_walk','high_knees','jumping_jack','box_jump','jump_rope','overhand_hang','hollow_hold','tabata_burpees','tabata_mountain_climbers','emom_squats','amrap_full_body','sprint_intervals'],
   'Cardio':['step_mill','cardio_intervals']
 };
 // slotEq overrides the label for a program slot's own exercise only (the
@@ -15112,7 +15117,7 @@ var WO_PROGRAM_BODYWEIGHT=[
       {id:'push_up',sets:'3×12–20',rest:'45 sec',note:'Upper push'},
       {id:'inverted_row',sets:'3×10–15',rest:'45 sec',note:'Upper pull'},
       {id:'box_squat',eq:'Bodyweight',sets:'3×10–15',rest:'45 sec',note:'Lower -- controlled sit-back, no jump'},
-      {id:'bear_crawl',sets:'3×30–45 sec',rest:'30 sec',note:'Anti-rotation core'},
+      {id:'overhand_hang',sets:'3×30–45 sec',rest:'30 sec',note:'Grip + shoulders'},
       {id:'cardio_intervals',sets:'1× 15 min',rest:'--',note:'Low-impact conditioning finisher -- bike or rower'}
     ]
   }
@@ -15612,9 +15617,15 @@ function _renderLogBlock(exId,top){
   var e=_woEntry(exId);
   var prev=e.prev||[];
   var help=!!(WO_EXERCISES[exId]&&WO_EXERCISES[exId].help);
+  var timed=!!(WO_EXERCISES[exId]&&WO_EXERCISES[exId].timed);
   var html='';
   if(_woSetHasData(prev)){
-    var parts=prev.filter(function(x){return x.w||x.r;}).map(function(x){return esc(x.w||'?')+(help?' lb help × ':'×')+esc(x.r||'?');});
+    var parts=prev.filter(function(x){return x.w||x.r;}).map(function(x){
+      // A hold with no added weight is just its time. An old time typed in the
+      // weight box is left showing as a weight.
+      if(timed&&x.r)return (x.w?esc(x.w)+'×':'')+esc(x.r)+' sec';
+      return esc(x.w||'?')+(help?' lb help × ':'×')+esc(x.r||'?');
+    });
     html+='<div class="wo-log-last">Last time'+(e.prevDate?' ('+_woFmtDate(e.prevDate)+')':'')+': '+parts.join(' · ')
       +' <button type="button" class="wo-log-copy" onclick="woCopyLast(\''+exId+'\',this)" title="Fill today\'s sets with last time\'s numbers">= last</button></div>';
   }
@@ -15629,7 +15640,8 @@ function _renderLogBlock(exId,top){
       +'<input class="wo-log-input" type="number" inputmode="decimal" placeholder="'+esc(pl.w||(help?'help':'lbs'))+'" value="'+esc(c.w||'')+'" oninput="woLogSet(\''+exId+'\','+i+',\'w\',this.value)" title="'+(help?'lb of help':'Weight')+', set '+(i+1)+'">'
       +(help?'<span class="wo-log-label">lb of help</span>':'')
       +'<span class="wo-log-label">×</span>'
-      +'<input class="wo-log-input" type="number" inputmode="numeric" placeholder="'+esc(pl.r||'reps')+'" value="'+esc(c.r||'')+'" oninput="woLogSet(\''+exId+'\','+i+',\'r\',this.value)" title="Reps, set '+(i+1)+'">'
+      +'<input class="wo-log-input" type="number" inputmode="numeric" placeholder="'+esc(pl.r||(timed?'sec':'reps'))+'" value="'+esc(c.r||'')+'" oninput="woLogSet(\''+exId+'\','+i+',\'r\',this.value)" title="'+(timed?'Seconds':'Reps')+', set '+(i+1)+'">'
+      +(timed?'<span class="wo-log-label">sec</span>':'')
       +'</div>';
   }
   return html;

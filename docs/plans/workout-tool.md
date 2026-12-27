@@ -1,6 +1,7 @@
 # Workout tool and Personal Wellness panel
 
-Status: steps 1 to 5 of 10 done (2026-12-27). Next: step 6.
+Status: steps 1 to 6 of 10 done (2026-12-27). Next: step 7. Step 6c still needs
+Joe's check on the web.
 Still to check after the next web workout: an export should show it in
 `workoutHistory.workouts`.
 
@@ -29,7 +30,7 @@ data, backups or keys in this file, in tests or in commits. Use made-up numbers.
 | 3 | Merge workout logs safely and keep every workout | Opus 5.6, high | Done, live on web |
 | 4 | Split the combined names | Sonnet 5.6, medium | Done |
 | 5 | Put the four sets of numbers under the right names | Opus 5.6, high | Done, `9053ba7` |
-| 6 | Equipment labels, "lb of help", "sec" | Sonnet 5.6, medium | |
+| 6 | Equipment labels, "lb of help", "sec" | Sonnet 5.6, medium | Done |
 | 7 | Done button per set, start and end times | Opus 5.6, medium | |
 | 8 | Cardio entry | Opus 5.6, medium | |
 | 9 | Add the Personal Wellness panel with its Workout button | Opus 5.6, medium | |
@@ -162,7 +163,11 @@ records, old exports and logs from an old iPhone build all line up by themselves
 
 ## Step 6: equipment labels
 Three parts, one commit each: 6a labels (done, checked on web), 6b "lb of help"
-(done), 6c "sec".
+(done), 6c "sec" (done).
+- 6c as built: `timed:true` in `WO_EXERCISES` marks ten holds and carries; the
+  second box is seconds, still saved as `r`. New exercise `overhand_hang` takes
+  Bear Crawl's slot in Bodyweight + HIIT day C (Bear Crawl stays in its
+  dropdown). Old plank entries were not moved or reinterpreted.
 - 6b as built: `help:true` on `pullups` in `WO_EXERCISES` marks the weight as
   assistance; step 10 must read it (lower is better). The "less help" line uses
   last session's 3 sets and the slot's top rep (`_woRepTop`; none for "max").
