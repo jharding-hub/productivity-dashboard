@@ -1,6 +1,6 @@
 # Workout tool and Personal Wellness panel
 
-Status: steps 1 to 4 of 10 done (2026-12-27). Next: step 5.
+Status: steps 1 to 5 of 10 done (2026-12-27). Next: step 6.
 Still to check after the next web workout: an export should show it in
 `workoutHistory.workouts`.
 
@@ -28,7 +28,7 @@ data, backups or keys in this file, in tests or in commits. Use made-up numbers.
 | 2 | Stop sync wiping completed workouts | Opus 5.6, medium | Done, `dee5067`, live on web |
 | 3 | Merge workout logs safely and keep every workout | Opus 5.6, high | Done, live on web |
 | 4 | Split the combined names | Sonnet 5.6, medium | Done |
-| 5 | Move the four sets of numbers | Opus 5.6, high | |
+| 5 | Put the four sets of numbers under the right names | Opus 5.6, high | Done, `9053ba7` |
 | 6 | Equipment labels, "lb of help", "sec" | Sonnet 5.6, medium | |
 | 7 | Done button per set, start and end times | Opus 5.6, medium | |
 | 8 | Cardio entry | Opus 5.6, medium | |
@@ -96,8 +96,6 @@ overwritten again.
   holds, so logs from an old iPhone build are picked up too. A local mirror
   covers offline use. A toast warns at 700 KB.
 - Incline walk entries now save a `date` (the day they were last logged).
-- Step 5 must also decide what happens to history records under the old
-  combined exercise ids. The history merge never drops a record.
 - A new doc also needs: its local key in `UID_SCOPED_LS_PREFIXES` (legacy.js),
   its name in `USER_DATA_DOCS` in centerpost-workers `jarvis/routes/account.js`
   so account deletion removes it (a Worker deploy, by Joe), and
@@ -143,29 +141,24 @@ label change shows everywhere. Reverse lunge and Standing calf raise are also in
 Bodyweight + HIIT, where "Dumbbell" and "Weight machine" would be wrong. Ask Joe
 at step 6, when the labels are added.
 
-## Step 5: move the four sets of numbers
+## Step 5: put the four sets of numbers under the right names
+As built: no numbers were moved. The numbers under four ids always belonged to
+another exercise, so the ids were relabeled and the data was left alone. History
+records, old exports and logs from an old iPhone build all line up by themselves.
 
-| Numbers are under | Move to | Equipment |
-|---|---|---|
-| `db_bench` | Barbell bench press: relabel `smith_bench` as this | Barbell |
-| `db_shoulder_press` | Standing barbell shoulder press: new entry | Barbell |
-| `pullups` | Assisted pull-up: `assisted_pullup` exists | Weight machine |
-| `db_incline` | Incline press machine, both arms added: new entry | Weight machine |
+| Id (never rename it) | Name now | Equipment | New, empty choice |
+|---|---|---|---|
+| `db_bench` | Barbell bench press | Barbell | `dumbbell_bench` |
+| `db_shoulder_press` | Standing barbell shoulder press | Barbell | `dumbbell_shoulder_press` |
+| `pullups` | Assisted pull-up | Weight machine | `pullup` |
+| `db_incline` | Incline press machine (log both arms added) | Weight machine | `dumbbell_incline` |
 
-- These four become the default choices in their slots. All four old entries are
-  used in more than one day or style. Dumbbell bench, dumbbell shoulder press,
-  incline dumbbell press and regular pull-ups stay available with no numbers.
-- Conflict: `smith_bench` already has an older, undated set. Suggested, not yet
-  agreed: show the dated `db_bench` numbers and keep the Smith set in history
-  with no date. Overwrite nothing.
-- `assisted_pullup` had no entry in the backup, so nothing is in the way.
-- `smith_bench` has Smith machine how-to text that must change with the label.
-- Removing an entry from `workoutLog` does not delete it: the merge brings it
-  back from the other copy. Clear the old entry's sets with a newer `u` instead,
-  and test that against a stale device.
-- The move must run once per account and be safe to repeat. An iPhone on the old
-  build can still log under the old ids.
-- Take a fresh export first.
+- The four stay the defaults in their slots. Every dropdown that offers one also
+  offers its new counterpart.
+- `smith_bench` stays Smith Machine Bench and keeps its older, undated set.
+- The id `assisted_pullup` is retired. Don't reuse it: iPhone builds from before
+  this change still offer it. On those, log assisted pull-ups under "Pull-Ups".
+- Tests: "exercises 1" and "exercises 2" in `test/sync-merge.test.mjs`.
 
 ## Step 6: equipment labels
 - Six labels: Barbell, Dumbbell, Weight machine, Cable machine, Kettlebell,
@@ -220,8 +213,8 @@ better for assisted pull-up) and cardio totals. Joe chooses what goes in.
 ## Done when
 - Every exercise shows its own name, equipment and "Last time" numbers, matching
   the backup.
-- The four moved entries show their numbers under the new exercise and nothing
-  under the old one.
+- The four relabeled exercises show their numbers, and the dumbbell and
+  unassisted versions start empty.
 - A set marked done on the phone shows the same time on the computer after
   syncing.
 - A cardio entry saves, reloads and counts once.
