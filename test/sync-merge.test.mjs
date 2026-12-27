@@ -1721,3 +1721,44 @@ test('FIX (new id + tombstone): the moved item exists once, only at its new loca
     assert.match(src, /^async function _importWorkoutsPicked\(/m);   // column 0 = global scope
   });
 }
+
+// ── Workout exercise list (docs/plans/workout-tool.md, step 5) ───────────
+// Four ids name a different exercise than they spell, because the logged
+// numbers under them always belonged to it. Renaming an id would orphan them.
+{
+  const src = readFileSync(new URL('../public/legacy.js', import.meta.url), 'utf8');
+  const block = src.match(/^var WO_EXERCISES=\{[\s\S]*?^var WO_TRACKS=\{[\s\S]*?^\};/m);
+  assert.ok(block, 'exercise list found in legacy.js');
+  const { EX, TRACKS } = new Function(block[0] + ';return {EX:WO_EXERCISES,TRACKS:WO_TRACKS};')();
+  const RELABELED = {
+    db_bench: ['Barbell bench press', 'dumbbell_bench', 'Dumbbell bench press'],
+    db_shoulder_press: ['Standing barbell shoulder press', 'dumbbell_shoulder_press', 'Dumbbell shoulder press'],
+    db_incline: ['Incline press machine', 'dumbbell_incline', 'Incline dumbbell press'],
+    pullups: ['Assisted pull-up', 'pullup', 'Pull-up'],
+  };
+
+  test('exercises 1: the four relabeled ids keep their numbers under the right name', () => {
+    const defaults = Object.values(TRACKS).flatMap(t => t.program).flatMap(d => d.exercises).map(e => e.id);
+    for (const [id, [name, other, otherName]] of Object.entries(RELABELED)) {
+      assert.equal(EX[id].name, name);
+      assert.equal(EX[other].name, otherName);
+      assert.ok(defaults.includes(id), id + ' is a default');
+      assert.ok(!defaults.includes(other), other + ' is only a dropdown choice');
+      for (const [k, e] of Object.entries(EX)) {
+        if (k !== other && e.alts.includes(id)) assert.ok(e.alts.includes(other), k + ' offers ' + other + ' too');
+      }
+      assert.ok(EX[id].alts.includes(other) && EX[other].alts.includes(id));
+    }
+    assert.ok(!('assisted_pullup' in EX), 'retired id is not reused');
+  });
+
+  test('exercises 2: every default and dropdown choice exists, once per menu', () => {
+    for (const t of Object.values(TRACKS)) for (const d of t.program) for (const e of d.exercises) assert.ok(EX[e.id], e.id);
+    for (const [k, e] of Object.entries(EX)) {
+      for (const a of e.alts) assert.ok(EX[a], k + ' lists missing ' + a);
+      assert.equal(new Set([k, ...e.alts]).size, e.alts.length + 1, k + ' lists something twice');
+    }
+    const names = Object.values(EX).map(e => e.name);
+    assert.equal(new Set(names).size, names.length, 'no two exercises share a name');
+  });
+}
