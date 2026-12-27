@@ -1542,6 +1542,45 @@ test('FIX (new id + tombstone): the moved item exists once, only at its new loca
     assert.deepEqual(phone.state.workoutLog.push_up.cur.map(x => x.t), [undefined, undefined, undefined]);
   });
 
+  test('workout 14: a fourth set logs, syncs, rolls over and copies with "= last"', () => {
+    const src = readFileSync(new URL('../public/legacy.js', import.meta.url), 'utf8');
+    const grab = n => { const m = src.match(new RegExp('^function ' + n + '\\([\\s\\S]*?^\\}', 'm')); assert.ok(m, n + ' found'); return m[0]; };
+    const names = ['_woSetHasData', '_woStamp', '_woEntry', '_woRows', '_woFmtDate', '_renderLogBlock', 'woLogSet', 'woSetDone', 'woCopyLast'];
+    const day = { v: D1 }, state = { workoutLog: {} };
+    const api = new Function('state', 'save', 'toast', 'esc', 'WO_EXERCISES', '_woLocalDayKey', '_woHistoryTouch',
+      names.map(grab).join('\n') + ';return {' + names.join(',') + '};')(state, () => {}, () => {}, String, { squat: {}, assisted: { help: true } }, () => day.v, () => {});
+    const block = rows => ({ dataset: { top: '8', rows: String(rows) }, innerHTML: '' });
+    const btn = b => ({ closest: () => b });
+    const rowsIn = html => (html.match(/class="wo-log-row"/g) || []).length;
+    assert.deepEqual(['4×6–8', '5×15', '3×8', '2×12–15', '1× 15 min', ''].map(api._woRows), [4, 5, 3, 3, 3, 3]);
+    assert.equal(rowsIn(api._renderLogBlock('squat', 8, 4)), 4);
+    assert.equal(rowsIn(api._renderLogBlock('squat', 8)), 3, 'blank extra row is not shown in a 3-set slot');
+
+    for (let i = 0; i < 4; i++) { api.woLogSet('squat', i, 'w', '10' + i); api.woLogSet('squat', i, 'r', '8'); }
+    api.woSetDone('squat', 3);
+    assert.equal(rowsIn(api._renderLogBlock('squat', 8, 3)), 4, 'a logged fourth set is never hidden');
+    // An older build only knows three rows.
+    const out = merge({ workoutLog: { squat: { cur: [s('50', '5', 1), blank(), blank()], curDate: D1 } } }, state);
+    assert.deepEqual(wr(out.squat.cur), ['100/8', '101/8', '102/8', '103/8']);
+    assert.ok(out.squat.cur[3].t);
+
+    day.v = D2;
+    api.woCopyLast('squat', btn(block(4)));
+    assert.deepEqual(wr(state.workoutLog.squat.cur), ['100/8', '101/8', '102/8', '103/8']);
+    assert.equal(state.workoutLog.squat.prev.length, 4);
+
+    // Only three sets last time: "= last" leaves today's fourth alone.
+    state.workoutLog.squat = { prev: [s('90', '8'), s('90', '8'), s('90', '8')], prevDate: D1 };
+    api.woLogSet('squat', 3, 'w', '95');
+    api.woCopyLast('squat', btn(block(4)));
+    assert.deepEqual(wr(state.workoutLog.squat.cur), ['90/8', '90/8', '90/8', '95/']);
+
+    // "Less help" needs every set the slot calls for.
+    state.workoutLog.assisted = { prev: [s('40', '8'), s('40', '8'), s('40', '8')], prevDate: D1 };
+    assert.match(api._renderLogBlock('assisted', 8, 3), /all 3 sets last time/);
+    assert.doesNotMatch(api._renderLogBlock('assisted', 8, 4), /less help/);
+  });
+
   test('workout 13: history and old exports keep a real set time and refuse a bad one', () => {
     const SM = require('../public/sync-merge.js');
     const t = '2026-01-05T17:30:00-05:00';

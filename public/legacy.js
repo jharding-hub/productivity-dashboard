@@ -14990,7 +14990,7 @@ var WO_PROGRAM=[
   {
     day:'A',name:'Push + Squat (Heavy)',
     rationale:'Horizontal push and knee-dominant squat lead the session heavy -- 6-10 reps, full 2-min rest -- since higher-intensity loading is the strongest driver of strength and bone density after 50. Vertical push and a row balance the pressing volume for shoulder health and weekly back frequency. Tricep, calves, and core finish it off.',
-    progressionRule:'Progression: once you hit the TOP of the rep range on all 3 logged sets, add weight next time this exercise comes up -- 5lb on upper-body presses/rows, 10lb on squat/hinge moves.',
+    progressionRule:'Progression: once you hit the TOP of the rep range on every logged set, add weight next time this exercise comes up -- 5lb on upper-body presses/rows, 10lb on squat/hinge moves.',
     exercises:[
       {id:'db_bench',sets:'4×6–8',rest:'2 min',note:'Heavy horizontal push -- leave 1-2 reps in the tank'},
       {id:'goblet_squat',sets:'3×6–10',rest:'2 min',note:'Heavy knee-dominant lower'},
@@ -15004,7 +15004,7 @@ var WO_PROGRAM=[
   {
     day:'B',name:'Pull + Hinge (Heavy)',
     rationale:'A light kettlebell swing primer opens the session -- explosive hip-snap power is the first thing to fade after 50, so it goes first while fresh, not as a finisher. Trap bar deadlift then anchors the session heavy -- 8-10 reps, full 2-min rest -- the single highest-payoff lift for strength and bone density at this age. Pull-ups run on a rep-target progression instead of open-ended max sets. Incline press adds the week\'s second chest session. A knee-friendlier unilateral swap, rear delts, biceps, and deep core round it out.',
-    progressionRule:'Progression: once you hit the TOP of the rep range on all 3 logged sets, add weight next time this exercise comes up -- 5lb on upper-body presses/rows, 10lb on squat/hinge moves.',
+    progressionRule:'Progression: once you hit the TOP of the rep range on every logged set, add weight next time this exercise comes up -- 5lb on upper-body presses/rows, 10lb on squat/hinge moves.',
     exercises:[
       {id:'kb_swing',sets:'3×8',rest:'60 sec',note:'Power primer -- explosive hip snap while fresh, light weight'},
       {id:'pullups',sets:'3×6–10',rest:'2 min',note:'Vertical pull -- use less help once you clear the top of the range'},
@@ -15019,7 +15019,7 @@ var WO_PROGRAM=[
   {
     day:'C',name:'Full-Body Compound + Carry',
     rationale:'Hip hinge compound + upper chest. Horizontal pull + quad variation (leg press over hack squat -- same quad stimulus, far less knee shear). Lateral delt + frontal plane lower (KB windmill over lateral lunge for the same reason). Pallof press for anti-rotation core, then a loaded carry for grip, core, occupational strength. Every DB/machine slot below has a kettlebell alternative in its dropdown for gyms that are kettlebell-only.',
-    progressionRule:'Progression: once you hit the TOP of the rep range on all 3 logged sets, add weight next time this exercise comes up -- 5lb on upper-body presses/rows, 10lb on squat/hinge moves. On kettlebell picks, "adding weight" means moving up one bell size.',
+    progressionRule:'Progression: once you hit the TOP of the rep range on every logged set, add weight next time this exercise comes up -- 5lb on upper-body presses/rows, 10lb on squat/hinge moves. On kettlebell picks, "adding weight" means moving up one bell size.',
     exercises:[
       {id:'db_deadlift',sets:'3×8–10',rest:'2 min',note:'Full compound hip hinge'},
       {id:'db_incline',sets:'3×10–12',rest:'90 sec',note:'Upper chest push'},
@@ -15432,7 +15432,7 @@ function _renderExercise(ex,slotId){
     +'<button class="btn btn-sm" onclick="showExerciseInfo(this.closest(\'.wo-exercise\').querySelector(\'.wo-ex-select\').value)" style="font-size:11px;padding:3px 9px;flex-shrink:0;">&#9432; How-to</button>'
     +'</div>'
     +'<div class="wo-ex-note"><strong class="wo-ex-equip">'+equip+'</strong> &bull; '+ex.sets+' &bull; '+ex.note+'</div>'
-    +'<div class="wo-log-block" data-top="'+_woRepTop(ex.sets)+'">'+_renderLogBlock(ex.id,_woRepTop(ex.sets))+'</div>'
+    +'<div class="wo-log-block" data-top="'+_woRepTop(ex.sets)+'" data-rows="'+_woRows(ex.sets)+'">'+_renderLogBlock(ex.id,_woRepTop(ex.sets),_woRows(ex.sets))+'</div>'
     +'</div>';
 }
 
@@ -15467,7 +15467,8 @@ function _woStamp(d){
   return _woLocalDayKey(d)+'T'+p(d.getHours())+':'+p(d.getMinutes())+':'+p(d.getSeconds())
     +(off<0?'-':'+')+p(Math.floor(a/60))+':'+p(a%60);
 }
-function _woEntry(exId){
+// n = how many set rows the caller needs in cur (at least 3).
+function _woEntry(exId,n){
   if(!state.workoutLog)state.workoutLog={};
   var e=state.workoutLog[exId];
   if(!e)e=state.workoutLog[exId]={};
@@ -15480,7 +15481,6 @@ function _woEntry(exId){
       for(var i=0;i<n;i++)e.prev.push({w:String(e.weight||''),r:String(e.reps||'')});
     }
   }
-  while(e.cur.length<3)e.cur.push({w:'',r:''});
   var today=_woLocalDayKey();
   if(e.curDate&&e.curDate!==today&&_woSetHasData(e.cur)){
     // The old prev is about to be replaced: make sure history has it first.
@@ -15492,6 +15492,7 @@ function _woEntry(exId){
     e.cur=[{w:'',r:''},{w:'',r:''},{w:'',r:''}];
     e.curDate=undefined;
   }
+  while(e.cur.length<Math.max(3,n||0))e.cur.push({w:'',r:''});
   return e;
 }
 // -- Workout history (docs/plans/workout-tool.md, step 3c) --------------------
@@ -15624,8 +15625,16 @@ function _woRepTop(sets){
   var m=/\d+[–-](\d+)/.exec(sets||'');
   return m?+m[1]:0;
 }
-function _renderLogBlock(exId,top){
-  var e=_woEntry(exId);
+// Set rows a slot calls for: '4×6–8' -> 4, never fewer than 3.
+function _woRows(sets){
+  var m=/^(\d+)×/.exec(sets||'');
+  return Math.max(3,m?+m[1]:0);
+}
+function _renderLogBlock(exId,top,rows){
+  rows=Math.max(3,+rows||0);
+  var e=_woEntry(exId,rows),shown=rows;
+  // A set logged in a longer slot (another style, same day) stays visible here.
+  e.cur.forEach(function(s,i){if(_woSetHasData([s]))shown=Math.max(shown,i+1);});
   var prev=e.prev||[];
   var help=!!(WO_EXERCISES[exId]&&WO_EXERCISES[exId].help);
   var timed=!!(WO_EXERCISES[exId]&&WO_EXERCISES[exId].timed);
@@ -15642,11 +15651,11 @@ function _renderLogBlock(exId,top){
     else html+='<div class="wo-log-last">Last time'+(e.prevDate?' ('+_woFmtDate(e.prevDate)+')':'')+': '+parts.join(' · ')
       +' <button type="button" class="wo-log-copy" onclick="woCopyLast(\''+exId+'\',this)" title="Fill today\'s sets with last time\'s numbers">= last</button></div>';
   }
-  // All 3 sets at the top of the range last time, with help still to take off.
-  if(help&&+top&&[0,1,2].every(function(i){var p=prev[i];return p&&+p.w>0&&+p.r>=+top;})){
-    html+='<div class="wo-log-last">You reached '+(+top)+' reps on all 3 sets last time. Try 5 lb less help.</div>';
+  // Every set at the top of the range last time, with help still to take off.
+  if(help&&+top&&prev.length>=rows&&prev.slice(0,rows).every(function(p){return p&&+p.w>0&&+p.r>=+top;})){
+    html+='<div class="wo-log-last">You reached '+(+top)+' reps on all '+rows+' sets last time. Try 5 lb less help.</div>';
   }
-  for(var i=0;i<3;i++){
+  for(var i=0;i<shown;i++){
     var c=e.cur[i]||{w:'',r:''},pl=prev[i]||{};
     html+='<div class="wo-log-row">'
       +'<span class="wo-log-label">Set '+(i+1)+'</span>'
@@ -15664,7 +15673,7 @@ function _renderLogBlock(exId,top){
 // Done on a set: saves the time, or clears it when it is already there. The
 // numbers are left alone. Stamps u so that a clear reaches other devices too.
 function woSetDone(exId,idx,btn){
-  var s=_woEntry(exId).cur[idx];
+  var s=_woEntry(exId,idx+1).cur[idx];
   if(s.t)delete s.t;
   else s.t=_woStamp();
   s.u=Date.now();
@@ -15672,10 +15681,10 @@ function woSetDone(exId,idx,btn){
   save();
   _woHistoryTouch();
   var block=btn&&btn.closest('.wo-log-block');
-  if(block)block.innerHTML=_renderLogBlock(exId,block.dataset.top);
+  if(block)block.innerHTML=_renderLogBlock(exId,block.dataset.top,block.dataset.rows);
 }
 function woLogSet(exId,idx,field,val){
-  var e=_woEntry(exId);
+  var e=_woEntry(exId,idx+1);
   e.cur[idx][field]=val;
   e.cur[idx].u=Date.now(); // decides which device's copy wins, see mergeWorkoutLog
   e.curDate=_woLocalDayKey();
@@ -15683,19 +15692,23 @@ function woLogSet(exId,idx,field,val){
   _woHistoryTouch();
 }
 function woCopyLast(exId,btn){
-  var e=_woEntry(exId);
+  var block=btn&&btn.closest('.wo-log-block');
+  var rows=Math.max(3,block?+block.dataset.rows||0:0);
+  var e=_woEntry(exId,rows);
   if(!_woSetHasData(e.prev))return;
-  // Last time's numbers, but today's Done times: never last time's.
-  e.cur=[0,1,2].map(function(i){
-    var p=(e.prev||[])[i]||{},t=(e.cur[i]||{}).t,s={w:p.w||'',r:p.r||'',u:Date.now()};
-    if(t)s.t=t;
+  // Last time's numbers, but today's Done times: never last time's. A row with
+  // no numbers last time, or past the ones this slot shows, is left as it is.
+  e.cur=e.cur.map(function(c,i){
+    var p=e.prev[i]||{};
+    if(i>=rows||!(p.w||p.r))return c;
+    var s={w:p.w||'',r:p.r||'',u:Date.now()};
+    if(c.t)s.t=c.t;
     return s;
   });
   e.curDate=_woLocalDayKey();
   save();
   _woHistoryTouch();
-  var block=btn&&btn.closest('.wo-log-block');
-  if(block)block.innerHTML=_renderLogBlock(exId,block.dataset.top);
+  if(block)block.innerHTML=_renderLogBlock(exId,block.dataset.top,block.dataset.rows);
   toast('Filled from last time -- now beat it');
 }
 
@@ -15703,7 +15716,7 @@ function woExChanged(sel){
   var exId=sel.value;
   var container=sel.closest('.wo-exercise');
   var block=container&&container.querySelector('.wo-log-block');
-  if(block)block.innerHTML=_renderLogBlock(exId,block.dataset.top);
+  if(block)block.innerHTML=_renderLogBlock(exId,block.dataset.top,block.dataset.rows);
   var tag=container&&container.querySelector('.wo-ex-equip');
   if(tag)tag.textContent=_woEquip(exId,sel.dataset.primary,sel.dataset.eq);
 }

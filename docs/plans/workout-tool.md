@@ -1,7 +1,7 @@
 # Workout tool and Personal Wellness panel
 
-Status: steps 1 to 6 of 10 done and checked on the web (2026-12-27). Step 7 is in
-three parts: 7a (Done buttons) and 7b (start and end) are built, next is 7c.
+Status: steps 1 to 7 of 10 built, 1 to 6 checked on the web (2026-12-27). Next: step 8.
+Still to check for step 7: start and end times at Joe's next real workout.
 Still to check after the next web workout: an export should show it in
 `workoutHistory.workouts`.
 
@@ -31,7 +31,7 @@ data, backups or keys in this file, in tests or in commits. Use made-up numbers.
 | 4 | Split the combined names | Sonnet 5.6, medium | Done |
 | 5 | Put the four sets of numbers under the right names | Opus 5.6, high | Done, `9053ba7` |
 | 6 | Equipment labels, "lb of help", "sec" | Sonnet 5.6, medium | Done |
-| 7 | Done button per set, start and end times | Opus 5.6, medium | |
+| 7 | Done button per set, start and end times | Opus 5.6, medium | Built |
 | 8 | Cardio entry | Opus 5.6, medium | |
 | 9 | Add the Personal Wellness panel with its Workout button | Opus 5.6, medium | |
 | 10 | Fill the panel with results | Opus 5.6, high | |
@@ -44,7 +44,7 @@ and confirm `completedWorkouts` holds that record.
   there. Personal Wellness is a separate panel that shows results and has a
   button that opens Workout.
 - The entry screen keeps its format: day picker, style buttons, dropdown, dice,
-  How-to, "Last time" line, "= last" button, three set rows, "Workout Completed".
+  How-to, "Last time" line, "= last" button, set rows (three or more, step 7c), "Workout Completed".
 - Each exercise shows one name with its equipment label. Each set row gains a
   Done button at the end.
 - Lifting days get no start/end buttons: the first Done tap saves the start and
@@ -185,11 +185,15 @@ Three parts, one commit each: 6a labels (done, checked on web), 6b "lb of help"
 
 ## Step 7: set times
 Three parts, one commit each: 7a Done button (built), 7b workout start and end (built),
-7c a fourth set row (ask Joe first).
+7c extra set rows (built, Joe agreed).
 - 7a as built: `woSetDone()` saves `t` on the set, local time with its offset.
   A set with only `t` counts as logged (`_woSetHasData`, `_woSetFilled`). "= last"
   keeps today's times and never copies old ones. Old exports keep a valid `t`.
   An iPhone build from before 7a drops the times when "= last" is tapped.
+- 7c as built: `_woRows()` reads the set count from the slot ('4×6–8' is 4), never
+  fewer than 3, and the log block carries it as `data-rows`. So `cur` and `prev`
+  can hold more than 3 sets. A logged extra set stays visible in a 3-set slot.
+  An older iPhone build shows 3 rows and drops the extra set on "= last".
 - 7b as built: a lifting record in `completedWorkouts` gets `end`, and `start`
   from `_woWorkoutStart()`: the earliest `t` today that is later than the last
   lifting workout finished today. No Done taps means no `start`. The checkbox
@@ -199,7 +203,6 @@ Three parts, one commit each: 7a Done button (built), 7b workout start and end (
   the time zone. Tapping again clears it.
 - Save the workout start and end (see Decisions).
 - Older sets have no times. Leave them blank. Never fill in a guess.
-- Ask Joe: some exercises call for 4 sets but the screen has 3 rows.
 
 ## Step 8: cardio entry
 On Tuesday and Saturday, a Cardio type dropdown and fields replace the "Recovery
