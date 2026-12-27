@@ -26,7 +26,7 @@ var GOOGLE_CLIENT_ID = '1065593793454-57q4unojejuafv4rihajmoas77ucr6q8.apps.goog
 // Calendar settings rather than offering a button that can only ever fail.
 var GOOGLE_IOS_CLIENT_ID = '1065593793454-7aklaospq678pui9umg89hcnbqhjsd10.apps.googleusercontent.com';
 
-var JARVIS_PROXY_URL = 'https://centerpost-jarvis.medicjth.workers.dev';
+var JARVIS_PROXY_URL = 'https://api.centerpost.app';
 
 var SENTRY_DSN = 'https://fa11403c0d7a9449b1749d199dc90395@o4511667943505920.ingest.us.sentry.io/4511668027129856';
 

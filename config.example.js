@@ -22,6 +22,8 @@ var GOOGLE_CLIENT_ID = 'YOUR_OAUTH_CLIENT_ID.apps.googleusercontent.com';
 // checkouts; native then explains itself instead of offering a dead button.
 var GOOGLE_IOS_CLIENT_ID = '';
 
+// Your Jarvis Worker: its workers.dev address, or your own domain if it has one.
+// A new domain must also go in public/sw.js (pass-through) and public/_headers.
 var JARVIS_PROXY_URL = 'https://your-worker.your-subdomain.workers.dev';
 
 // Optional — leave empty to disable error reporting.
