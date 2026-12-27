@@ -15265,13 +15265,89 @@ function _woCardioLast(){
   var log=state.workoutLog||{},ids=Object.keys(WO_CARDIO);
   return ids.reduce(function(best,id){return ((log[id]||{}).u||0)>((log[best]||{}).u||0)?id:best;},ids[0]);
 }
+// Besides its numbers, an entry holds the session in progress and the last one:
+//   start = when Start was tapped, '' when no session is running
+//   end, rec = when Finish was last tapped, and the id of the record it saved
+// Emptied with '' and never deleted: the merge would bring a deleted field back.
+function _woCardioVal(id,f){
+  var v=((state.workoutLog||{})[id]||{})[f[0]];
+  return v===undefined?(f[2]||''):v;
+}
+// A start nobody finished is ignored after 12 hours.
+function _woCardioStart(id){
+  var s=((state.workoutLog||{})[id]||{}).start;
+  return s&&Date.now()-Date.parse(s)<12*3600*1000?s:'';
+}
+// The end time of a session finished today, or '' (also once a new one starts).
+function _woCardioDone(id){
+  var e=(state.workoutLog||{})[id]||{};
+  return e.end&&!_woCardioStart(id)&&e.end.slice(0,10)===_woLocalDayKey()?e.end:'';
+}
 function _renderCardioFields(id){
-  var log=(state.workoutLog&&state.workoutLog[id])||{};
+  var start=_woCardioStart(id),done=_woCardioDone(id);
+  var clock=function(t){return esc(new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}));};
   return WO_CARDIO[id].fields.map(function(f){
-    var v=log[f[0]]===undefined?(f[2]||''):log[f[0]];
     return '<label class="wo-cardio-row"><span>'+f[1]+'</span>'
-      +'<input class="wo-log-input" type="number" min="0" step="any" inputmode="decimal" value="'+esc(v)+'" oninput="woLog(\''+id+'\',\''+f[0]+'\',this.value)"></label>';
-  }).join('');
+      +'<input class="wo-log-input" type="number" min="0" step="any" inputmode="decimal" value="'+esc(_woCardioVal(id,f))+'" oninput="woCardioLog(\''+id+'\',\''+f[0]+'\',this.value)"></label>';
+  }).join('')
+    +'<div class="wo-cardio-actions">'
+    +'<button type="button" class="wo-set-done'+(start?' is-done':'')+'" onclick="woCardioStart(\''+id+'\','+(start?'false':'true')+',this)" title="'+(start?'Tap to clear the start time':'Save the time you started')+'">'
+    +(start?'✓ Started '+clock(start):done?'Start another':'Start')+'</button>'
+    +'<button type="button" class="wo-set-done'+(done?' is-done':'')+'"'+(done?' disabled':'')+' onclick="woCardioFinish(\''+id+'\',this)">'
+    +(done?'✓ Finished '+clock(done):'Finish')+'</button>'
+    +'</div>';
+}
+function _woCardioRefresh(id,btn){
+  var box=btn&&btn.closest('.wo-cardio-fields');
+  if(box)box.innerHTML=_renderCardioFields(id);
+}
+function _woCardioNumbers(id){
+  var out={type:id};
+  WO_CARDIO[id].fields.forEach(function(f){var v=_woCardioVal(id,f);if(v!=='')out[f[0]]=v;});
+  return out;
+}
+// A number changed after Finish corrects the record that was saved.
+function woCardioLog(id,field,val){
+  woLog(id,field,val);
+  if(!_woCardioDone(id))return;
+  var recId=state.workoutLog[id].rec;
+  var rec=(state.completedWorkouts||[]).find(function(r){return r&&r.id===recId;});
+  if(!rec)return;
+  rec.cardio=_woCardioNumbers(id);
+  rec.updatedAt=new Date().toISOString();   // mergeById keeps the newer copy
+  save();
+}
+// on = what the button said when tapped. Another device may have tapped Start
+// since this was drawn, and that must not be cleared by accident.
+function woCardioStart(id,on,btn){
+  if(on!==!!_woCardioStart(id))woLog(id,'start',on?_woStamp():'');
+  _woCardioRefresh(id,btn);
+}
+// Saves one completed workout. The id comes from the start time (or from the day,
+// with no Start tap), so two devices finishing the same session make one record.
+function woCardioFinish(id,btn){
+  if(!_woCardioDone(id)){
+    var numbers=_woCardioNumbers(id);
+    if(!(+numbers.min>0)){toast('Type your minutes first');return;}
+    var start=_woCardioStart(id),end=_woStamp(),now=new Date().toISOString();
+    var recId='wk_'+id+'_'+(start?Date.parse(start):_woLocalDayKey());
+    if(!state.completedWorkouts.some(function(r){return r&&r.id===recId;})){
+      var record={
+        id:recId,type:'cardio',dayIndex:WO_ACTIVE_DAY,
+        dayLabel:WO_DAYS[WO_ACTIVE_DAY]?WO_DAYS[WO_ACTIVE_DAY].label:'Unknown',
+        workoutName:'Cardio: '+WO_CARDIO[id].name,
+        timestamp:now,updatedAt:now,date:_woLocalDayKey(),end:end,cardio:numbers
+      };
+      if(start)record.start=start;   // no Start tap: left out, not guessed
+      _woAddCompleted(record);
+      toast('✓ '+WO_CARDIO[id].name+' saved');
+    }
+    woLog(id,'start','');
+    state.workoutLog[id].end=end;
+    state.workoutLog[id].rec=recId;
+    save();
+  }
+  _woCardioRefresh(id,btn);
 }
 function _renderCardio(){
   var cur=_woCardioLast();
@@ -15314,7 +15390,8 @@ function _renderActivityDetail(a){
     +'<div class="wo-activity-desc">'+a.desc+'</div>'
     +'<div class="wo-activity-options"><div class="wo-activity-options-title">How to do it well</div>'+optHtml+'</div>'
     +'</div>')
-    +'<div class="wo-complete-section">'
+    // Cardio has its own Finish button.
+    +'<div class="wo-complete-section"'+(a.cardio?' style="display:none"':'')+'>'
     +'<label class="wo-complete-label">'
     +'<input type="checkbox" onclick="completeWorkout(\'recovery\','+WO_ACTIVE_DAY+',this)"> ✓ Recovery Completed'
     +'</label>'
@@ -15333,6 +15410,8 @@ function woSwitchActivity(btn,key){
     tmp.innerHTML=_renderActivityDetail(activities[key]);
     existing.replaceWith(tmp.firstChild);
   }
+  var tick=btn.closest('.modal-blur-body').querySelector('.wo-complete-section');
+  if(tick)tick.style.display=activities[key].cardio?'none':'';
 }
 
 function _renderLiftDay(){
@@ -15855,6 +15934,14 @@ function completeWorkout(type,dayIndex,box){
     times=(start?'\nStarted '+clock(start):'')+'\nFinished '+clock(record.end);
   }
 
+  _woAddCompleted(record);
+
+  // Show confirmation and update counter
+  alert('✓ Workout completed!\n\n'+workoutName+(times||'\n'+new Date(timestamp).toLocaleString()));
+}
+// Saves one finished workout and counts it. Lifting, recovery and cardio all
+// come through here.
+function _woAddCompleted(record){
   state.completedWorkouts.push(record);
   // Lifetime counter survives the cap below (counter UI reads this, not .length)
   state.workoutLifetimeCount=(state.workoutLifetimeCount||state.completedWorkouts.length-1)+1;
@@ -15862,9 +15949,6 @@ function completeWorkout(type,dayIndex,box){
   if(state.completedWorkouts.length>100)state.completedWorkouts=state.completedWorkouts.slice(-100);
   save();
   _woHistoryTouch();
-  
-  // Show confirmation and update counter
-  alert('✓ Workout completed!\n\n'+workoutName+(times||'\n'+new Date(timestamp).toLocaleString()));
   updateCompletedWorkoutsCounter();
 }
 

@@ -977,7 +977,7 @@ test('completedWorkouts: records made by completeWorkout() survive a sync, from 
   const src = readFileSync(new URL('../public/legacy.js', import.meta.url), 'utf8');
   const fn = src.match(/^function completeWorkout\([\s\S]*?^\}/m);
   assert.ok(fn, 'completeWorkout() found in legacy.js');
-  const helpers = ['_woLocalDayKey', '_woStamp', '_woWorkoutStart'].map(n => src.match(new RegExp('^function ' + n + '\\([\\s\\S]*?^\\}', 'm'))[0]).join('\n');
+  const helpers = ['_woLocalDayKey', '_woStamp', '_woWorkoutStart', '_woAddCompleted'].map(n => src.match(new RegExp('^function ' + n + '\\([\\s\\S]*?^\\}', 'm'))[0]).join('\n');
   const device = () => {
     const state = { completedWorkouts: [], workoutLifetimeCount: 75, workoutTracks: {} };
     const complete = new Function('state', 'WO_DAYS', 'WO_ACTIVE_DAY', 'WO_TRACKS', 'save', 'alert', 'updateCompletedWorkoutsCounter', '_woHistoryCapture', '_woHistoryTouch',
@@ -1001,7 +1001,7 @@ test('completedWorkouts: records made by completeWorkout() survive a sync, from 
 // UTC. Runs in a child process because the time zone has to be set at start.
 test('completeWorkout(): start, end, local day, and unticking never counts', () => {
   const src = readFileSync(new URL('../public/legacy.js', import.meta.url), 'utf8');
-  const code = ['_woLocalDayKey', '_woStamp', '_woWorkoutStart', 'completeWorkout']
+  const code = ['_woLocalDayKey', '_woStamp', '_woWorkoutStart', '_woAddCompleted', 'completeWorkout']
     .map(n => src.match(new RegExp('^function ' + n + '\\([\\s\\S]*?^\\}', 'm'))[0]).join('\n');
   const script = `
     const Real = Date; let now = Real.parse('2026-01-06T01:30:00Z');   // Jan 5, 8:30 PM in New York
@@ -1585,7 +1585,7 @@ test('FIX (new id + tombstone): the moved item exists once, only at its new loca
     const src = readFileSync(new URL('../public/legacy.js', import.meta.url), 'utf8');
     const grab = n => { const m = src.match(new RegExp('^function ' + n + '\\([\\s\\S]*?^\\}', 'm')); assert.ok(m, n + ' found'); return m[0]; };
     const table = src.match(/^var WO_CARDIO=\{[\s\S]*?^\};/m)[0];
-    const names = ['_woCardioLast', '_renderCardioFields', '_renderCardio', 'woLog'];
+    const names = ['_woCardioLast', '_woCardioVal', '_woCardioStart', '_woCardioDone', '_renderCardioFields', '_renderCardio', 'woLog'];
     const device = () => {
       const state = { workoutLog: {} };
       return { state, ...new Function('state', 'save', 'esc', '_woLocalDayKey', '_woHistoryTouch',
@@ -1606,6 +1606,66 @@ test('FIX (new id + tombstone): the moved item exists once, only at its new loca
     assert.equal(mac._woCardioLast(), 'cardio_run', 'opens on the type used last');
     assert.deepEqual(values(mac._renderCardioFields('cardio_run')), ['', '2.5', '']);
     assert.deepEqual(require('../public/sync-merge.js').workoutHistoryFromLog(mac.state.workoutLog), []);
+  });
+
+  test('workout 16: Start and Finish save one cardio workout, on one device or two', () => {
+    const src = readFileSync(new URL('../public/legacy.js', import.meta.url), 'utf8');
+    const grab = n => { const m = src.match(new RegExp('^function ' + n + '\\([\\s\\S]*?^\\}', 'm')); assert.ok(m, n + ' found'); return m[0]; };
+    const table = src.match(/^var WO_CARDIO=\{[\s\S]*?^\};/m)[0];
+    const names = ['_woLocalDayKey', '_woStamp', '_woCardioVal', '_woCardioStart', '_woCardioDone', '_renderCardioFields', '_woCardioRefresh',
+      '_woCardioNumbers', 'woCardioLog', 'woCardioStart', 'woCardioFinish', '_woAddCompleted', 'woLog'];
+    const clock = { v: new Date(2026, 0, 6, 9, 0, 0).getTime() };
+    class FakeDate extends Date { constructor(...a) { a.length ? super(...a) : super(clock.v); } static now() { return clock.v; } }
+    const wait = min => { clock.v += min * 60000; };
+    const device = () => {
+      const state = { workoutLog: {}, completedWorkouts: [], workoutLifetimeCount: 0 }, toasts = [];
+      return { state, toasts, ...new Function('state', 'save', 'esc', 'toast', 'WO_DAYS', 'WO_ACTIVE_DAY', '_woHistoryTouch', '_woHistoryCapture', 'updateCompletedWorkoutsCounter', 'Date',
+        table + names.map(grab).join('\n') + ';return {' + names.join(',') + '};')(
+        state, () => {}, String, m => toasts.push(m), [{ label: 'Tuesday' }], 0, () => {}, () => {}, () => {}, FakeDate) };
+    };
+    const sync = (...ds) => { let all = ds[0].state; ds.slice(1).forEach(d => { all = { ...all, ...reconcileSync(all, d.state) }; }); ds.forEach(d => { d.state.workoutLog = structuredClone(all.workoutLog); d.state.completedWorkouts = structuredClone(all.completedWorkouts); }); };
+    const T = 'cardio_treadmill', phone = device(), mac = device();
+
+    phone.woCardioStart(T, true);
+    const start = phone._woCardioStart(T);
+    assert.match(start, /^2026-01-06T09:00:00[+-]\d{2}:\d{2}$/);
+    wait(1); sync(phone, mac);
+    mac.woCardioStart(T, true);
+    assert.equal(mac._woCardioStart(T), start, 'a stale Start button does not clear or move the start');
+    wait(30);
+    phone.woCardioFinish(T); phone.woCardioFinish(T);
+    wait(1); mac.woCardioFinish(T);
+    sync(phone, mac);
+    assert.equal(phone.state.completedWorkouts.length, 1, 'one record');
+    assert.equal(phone.state.workoutLifetimeCount, 1); assert.equal(mac.state.workoutLifetimeCount, 1);
+    const r = phone.state.completedWorkouts[0];
+    assert.equal(r.start, start); assert.ok(r.end > start); assert.equal(r.date, '2026-01-06');
+    assert.deepEqual(r.cardio, { type: T, min: '30', inc: '12', mph: '3' });
+    assert.equal(phone._woCardioStart(T), '', 'the finished start does not come back');
+
+    // A correction after Finish reaches the record, here and on the other device.
+    wait(1); phone.woCardioLog(T, 'min', '32'); sync(mac, phone);
+    assert.equal(mac.state.completedWorkouts.length, 1);
+    assert.equal(mac.state.completedWorkouts[0].cardio.min, '32');
+
+    // A second session the same day needs Start, and changes nothing in the first.
+    wait(5); phone.woCardioStart(T, true);
+    phone.woCardioLog(T, 'min', '10'); wait(10); phone.woCardioFinish(T);
+    assert.deepEqual(phone.state.completedWorkouts.map(x => x.cardio.min), ['32', '10']);
+
+    // No minutes: nothing saved. No Start: saved with no start.
+    phone.woCardioFinish('cardio_run');
+    assert.equal(phone.state.completedWorkouts.length, 2);
+    assert.equal(phone.toasts.at(-1), 'Type your minutes first');
+    phone.woCardioLog('cardio_run', 'min', '20'); phone.woCardioFinish('cardio_run');
+    assert.equal(phone.state.completedWorkouts.length, 3);
+    assert.ok(!('start' in phone.state.completedWorkouts[2]));
+
+    // Next day: numbers stay, the form is ready again. A forgotten start expires.
+    phone.woCardioStart('cardio_run', true); wait(24 * 60);
+    assert.equal(phone._woCardioStart('cardio_run'), '');
+    assert.equal(phone._woCardioDone(T), '');
+    assert.equal(phone._woCardioVal('cardio_run', ['min']), '20');
   });
 
   test('workout 13: history and old exports keep a real set time and refuse a bad one', () => {

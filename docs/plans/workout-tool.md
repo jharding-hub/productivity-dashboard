@@ -1,8 +1,8 @@
 # Workout tool and Personal Wellness panel
 
-Status: steps 1 to 7 of 10 built, 1 to 6 checked on the web (2026-12-27). Step 8 is in two
-parts: 8a (Cardio tab and fields) is built, next is 8b (Start and Finish).
-Still to check for step 7: start and end times at Joe's next real workout.
+Status: steps 1 to 8 of 10 built, 1 to 6 checked on the web (2026-12-27). Next: step 9.
+Still to check: start and end times at Joe's next real lifting workout (step 7),
+and Start and Finish at the next real cardio session (step 8).
 Still to check after the next web workout: an export should show it in
 `workoutHistory.workouts`.
 
@@ -33,7 +33,7 @@ data, backups or keys in this file, in tests or in commits. Use made-up numbers.
 | 5 | Put the four sets of numbers under the right names | Opus 5.6, high | Done, `9053ba7` |
 | 6 | Equipment labels, "lb of help", "sec" | Sonnet 5.6, medium | Done |
 | 7 | Done button per set, start and end times | Opus 5.6, medium | Built |
-| 8 | Cardio entry | Opus 5.6, medium | |
+| 8 | Cardio entry | Opus 5.6, medium | Built |
 | 9 | Add the Personal Wellness panel with its Workout button | Opus 5.6, medium | |
 | 10 | Fill the panel with results | Opus 5.6, high | |
 
@@ -206,17 +206,21 @@ Three parts, one commit each: 7a Done button (built), 7b workout start and end (
 - Older sets have no times. Leave them blank. Never fill in a guess.
 
 ## Step 8: cardio entry
-Two parts, one commit each: 8a Cardio tab and fields (built), 8b Start and Finish.
+Two parts, one commit each: 8a Cardio tab and fields (built), 8b Start and
+Finish (built).
 - 8a as built: `WO_CARDIO` in `legacy.js` lists the types and fields. Last
   numbers are saved by `woLog()` in `workoutLog` under `cardio_<type>`. The keys
   are `min`, `inc`, `mph` and so on, never `minutes` / `incline`: the history code
   would file those as a finished workout. Hike, Yoga / Mobility and 15-Min
   Mobility stay, with their checkbox. Walk and Indoor Cardio are gone. Cardio
   opens first on both days.
-- 8b plan: Start is kept if the app closes. Finish saves one `completedWorkouts`
-  record with the numbers and end time, with an id that is the same if Finish is
-  tapped twice or on two devices. No Start tap means no start. Minutes are always
-  what Joe typed. Finish replaces the checkbox on the Cardio tab.
+- 8b as built: `woCardioFinish()` saves a `completedWorkouts` record with
+  `type:'cardio'`, `end`, `start` if it was tapped, and the numbers in
+  `cardio:{type, min, ...}`. Step 10 reads those. The id is built from the start
+  time (or the day), so two devices finishing one session make one record. The
+  running start lives on the `workoutLog` entry and expires after 12 hours.
+  Finish needs minutes. Editing a number after Finish that day corrects the
+  record. A second session of the same type that day needs Start.
 On Tuesday and Saturday, a Cardio type dropdown and fields replace the "Recovery
 Completed" checkbox:
 
