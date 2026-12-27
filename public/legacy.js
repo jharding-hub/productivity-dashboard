@@ -15290,7 +15290,7 @@ function _renderActivityDetail(a){
     +'</div>'
     +'<div class="wo-complete-section">'
     +'<label class="wo-complete-label">'
-    +'<input type="checkbox" onclick="completeWorkout(\'recovery\','+WO_ACTIVE_DAY+')"> ✓ Recovery Completed'
+    +'<input type="checkbox" onclick="completeWorkout(\'recovery\','+WO_ACTIVE_DAY+',this)"> ✓ Recovery Completed'
     +'</label>'
     +'</div>';
 }
@@ -15373,7 +15373,7 @@ function _renderLiftDay(){
   // Add completion checkbox
   html+='<div class="wo-complete-section">'
     +'<label class="wo-complete-label">'
-    +'<input type="checkbox" onclick="completeWorkout(\'lift\','+progIdx+')"> ✓ Workout Completed'
+    +'<input type="checkbox" onclick="completeWorkout(\'lift\','+progIdx+',this)"> ✓ Workout Completed'
     +'</label>'
     +'</div>';
   
@@ -15756,7 +15756,29 @@ function showExerciseInfo(exId){
   document.getElementById('modalOverlay').classList.add('show');
 }
 
-function completeWorkout(type,dayIndex){
+// When this lifting workout started: the earliest Done time today that is later
+// than the last lifting workout finished today. '' when no set was marked done.
+// Never a guess.
+function _woWorkoutStart(){
+  var today=_woLocalDayKey(),after=0,start='';
+  (state.completedWorkouts||[]).forEach(function(r){
+    if(r&&r.type==='lift'&&r.end)after=Math.max(after,Date.parse(r.end)||0);
+  });
+  Object.keys(state.workoutLog||{}).forEach(function(id){
+    ((state.workoutLog[id]||{}).cur||[]).forEach(function(s){
+      if(!s||!s.t||s.t.slice(0,10)!==today||Date.parse(s.t)<=after)return;
+      if(!start||Date.parse(s.t)<Date.parse(start))start=s.t;
+    });
+  });
+  return start;
+}
+// box = the checkbox. It locks once ticked, so a second tap can't count the
+// same workout again.
+function completeWorkout(type,dayIndex,box){
+  if(box){
+    if(!box.checked)return;
+    box.disabled=true;
+  }
   var timestamp=new Date().toISOString();
   var dayLabel=WO_DAYS[WO_ACTIVE_DAY]?WO_DAYS[WO_ACTIVE_DAY].label:'Unknown';
   var workoutName='';
@@ -15783,9 +15805,17 @@ function completeWorkout(type,dayIndex){
     dayLabel:dayLabel,
     workoutName:workoutName,
     timestamp:timestamp,
-    date:timestamp.split('T')[0]
+    date:_woLocalDayKey()   // the local day; until 2026-12-27 this was the UTC day
   };
-  
+  var times='';
+  if(type==='lift'){
+    var start=_woWorkoutStart();
+    record.end=_woStamp();
+    if(start)record.start=start;   // no Done taps: left out, not guessed
+    var clock=function(t){return new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});};
+    times=(start?'\nStarted '+clock(start):'')+'\nFinished '+clock(record.end);
+  }
+
   state.completedWorkouts.push(record);
   // Lifetime counter survives the cap below (counter UI reads this, not .length)
   state.workoutLifetimeCount=(state.workoutLifetimeCount||state.completedWorkouts.length-1)+1;
@@ -15795,7 +15825,7 @@ function completeWorkout(type,dayIndex){
   _woHistoryTouch();
   
   // Show confirmation and update counter
-  alert('✓ Workout completed!\n\n'+workoutName+'\n'+new Date(timestamp).toLocaleString());
+  alert('✓ Workout completed!\n\n'+workoutName+(times||'\n'+new Date(timestamp).toLocaleString()));
   updateCompletedWorkoutsCounter();
 }
 

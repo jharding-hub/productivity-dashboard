@@ -1,7 +1,7 @@
 # Workout tool and Personal Wellness panel
 
 Status: steps 1 to 6 of 10 done and checked on the web (2026-12-27). Step 7 is in
-three parts: 7a (Done buttons) is built, next is 7b.
+three parts: 7a (Done buttons) and 7b (start and end) are built, next is 7c.
 Still to check after the next web workout: an export should show it in
 `workoutHistory.workouts`.
 
@@ -69,9 +69,8 @@ Line numbers are from 2026-12-27. Re-check them with `docs/legacy-map.md`.
   Before step 2 its records had no id, so every sync emptied the list.
   `workoutLifetimeCount` is separate and was not affected. The iPhone app
   still writes records with no id until its next TestFlight build.
-- `completeWorkout()` runs on every click of the checkbox, so unticking also
-  counts a workout. Its `date` is the UTC day, which is wrong in the evening.
-  Neither is fixed yet. Step 8 needs "counts once".
+- `completeWorkout()` counted a workout on unticking too, and saved the UTC day
+  as `date`. Both fixed in 7b.
 - `_renderExercise()` shows the exercise's own `name`. Until step 4 it added the
   first alternative's name to it.
 - Searched 2026-12-27: only the workout section and startup defaults use
@@ -185,15 +184,17 @@ Three parts, one commit each: 6a labels (done, checked on web), 6b "lb of help"
 - Plank times have been logged in the weight box. Ask Joe before moving them.
 
 ## Step 7: set times
-Three parts, one commit each: 7a Done button (built), 7b workout start and end,
+Three parts, one commit each: 7a Done button (built), 7b workout start and end (built),
 7c a fourth set row (ask Joe first).
 - 7a as built: `woSetDone()` saves `t` on the set, local time with its offset.
   A set with only `t` counts as logged (`_woSetHasData`, `_woSetFilled`). "= last"
   keeps today's times and never copies old ones. Old exports keep a valid `t`.
   An iPhone build from before 7a drops the times when "= last" is tapped.
-- 7b plan: the end is saved by "Workout Completed"; the start is the earliest
-  `t` that day, blank if there is none. Also stop unticking from counting a
-  workout, and save the local day as `date`.
+- 7b as built: a lifting record in `completedWorkouts` gets `end`, and `start`
+  from `_woWorkoutStart()`: the earliest `t` today that is later than the last
+  lifting workout finished today. No Done taps means no `start`. The checkbox
+  locks once ticked, and `date` is the local day. Records made before this keep
+  their UTC `date`.
 - A Done button on each set saves the date and time in a standard format with
   the time zone. Tapping again clears it.
 - Save the workout start and end (see Decisions).

@@ -5,6 +5,7 @@
 // is deterministic on any machine.
 process.env.TZ = 'America/New_York';
 
+import { execFileSync } from 'node:child_process';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -976,10 +977,11 @@ test('completedWorkouts: records made by completeWorkout() survive a sync, from 
   const src = readFileSync(new URL('../public/legacy.js', import.meta.url), 'utf8');
   const fn = src.match(/^function completeWorkout\([\s\S]*?^\}/m);
   assert.ok(fn, 'completeWorkout() found in legacy.js');
+  const helpers = ['_woLocalDayKey', '_woStamp', '_woWorkoutStart'].map(n => src.match(new RegExp('^function ' + n + '\\([\\s\\S]*?^\\}', 'm'))[0]).join('\n');
   const device = () => {
     const state = { completedWorkouts: [], workoutLifetimeCount: 75, workoutTracks: {} };
     const complete = new Function('state', 'WO_DAYS', 'WO_ACTIVE_DAY', 'WO_TRACKS', 'save', 'alert', 'updateCompletedWorkoutsCounter', '_woHistoryCapture', '_woHistoryTouch',
-      fn[0] + ';return completeWorkout;')(
+      helpers + '\n' + fn[0] + ';return completeWorkout;')(
       state, [{ label: 'Monday' }], 0, { primary: { name: 'Primary', program: [{ day: 'A', name: 'Test' }] } },
       () => {}, () => {}, () => {}, () => {}, () => {});
     return { state, complete };
@@ -993,6 +995,40 @@ test('completedWorkouts: records made by completeWorkout() survive a sync, from 
   assert.equal(once.completedWorkouts.length, 3, 'all three kept');
   const again = reconcileSync(once, mac.state);
   assert.equal(again.completedWorkouts.length, 3, 'a second sync neither drops nor doubles them');
+});
+
+// Step 7b. The clock is faked: an evening in New York is already the next day in
+// UTC. Runs in a child process because the time zone has to be set at start.
+test('completeWorkout(): start, end, local day, and unticking never counts', () => {
+  const src = readFileSync(new URL('../public/legacy.js', import.meta.url), 'utf8');
+  const code = ['_woLocalDayKey', '_woStamp', '_woWorkoutStart', 'completeWorkout']
+    .map(n => src.match(new RegExp('^function ' + n + '\\([\\s\\S]*?^\\}', 'm'))[0]).join('\n');
+  const script = `
+    const Real = Date; let now = Real.parse('2026-01-06T01:30:00Z');   // Jan 5, 8:30 PM in New York
+    globalThis.Date = class extends Real { constructor(...a) { a.length ? super(...a) : super(now); } static now() { return now; } };
+    const state = { completedWorkouts: [], workoutLifetimeCount: 0, workoutTracks: {}, workoutLog: {} };
+    const WO_DAYS = [{ label: 'Monday' }], WO_ACTIVE_DAY = 0, WO_TRACKS = { primary: { name: 'P', program: [{ day: 'A', name: 'T' }] } };
+    const save = () => {}, alert = save, updateCompletedWorkoutsCounter = save, _woHistoryCapture = save, _woHistoryTouch = save;
+    ${code}
+    const set = t => ({ w: '', r: '', t });
+    completeWorkout('lift', 0);                                    // no Done taps
+    state.completedWorkouts[0].end = '2026-01-05T17:00:00-05:00';  // an earlier workout today
+    state.workoutLog = {
+      a: { cur: [set('2026-01-05T19:50:00-05:00'), set('2026-01-05T19:40:00-05:00')] },
+      b: { cur: [set('2026-01-04T19:00:00-05:00'), set('2026-01-05T16:00:00-05:00'), { w: '1', r: '1' }] },
+      incline_walk_a: { minutes: '15' } };
+    const box = { checked: true };
+    completeWorkout('lift', 0, box);
+    box.checked = false; completeWorkout('lift', 0, box);          // untick
+    completeWorkout('recovery', 0);
+    console.log(JSON.stringify({ r: state.completedWorkouts, n: state.workoutLifetimeCount, locked: box.disabled }));`;
+  const { r, n, locked } = JSON.parse(execFileSync(process.execPath, ['-e', script], { env: { ...process.env, TZ: 'America/New_York' }, encoding: 'utf8' }));
+  assert.equal(r.length, 3); assert.equal(n, 3); assert.equal(locked, true);
+  assert.ok(!('start' in r[0]), 'no Done taps: no start');
+  assert.equal(r[1].start, '2026-01-05T19:40:00-05:00', 'earliest set since the workout before it');
+  assert.equal(r[1].end, '2026-01-05T20:30:00-05:00');
+  assert.ok(!('end' in r[2]) && !('start' in r[2]), 'recovery days have no times yet');
+  assert.deepEqual(r.map(x => x.date), ['2026-01-05', '2026-01-05', '2026-01-05'], 'local day, not UTC');
 });
 
 // Moving an item between arrays (2026-09-23, "check centerpost"). The merge
