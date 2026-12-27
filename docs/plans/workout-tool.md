@@ -161,6 +161,11 @@ records, old exports and logs from an old iPhone build all line up by themselves
 - Tests: "exercises 1" and "exercises 2" in `test/sync-merge.test.mjs`.
 
 ## Step 6: equipment labels
+Three parts, one commit each: 6a labels (done), 6b "lb of help", 6c "sec".
+- 6a as built: `WO_EQUIPMENT` in `legacy.js` lists every exercise id under one
+  label; add new exercises there too. Joe agreed to a seventh label, Cardio (step
+  mill, low-impact intervals). In Bodyweight + HIIT, four program slots carry
+  `eq:'Bodyweight'`; their logs are still shared with the gym styles.
 - Six labels: Barbell, Dumbbell, Weight machine, Cable machine, Kettlebell,
   Bodyweight. Show the label on each exercise and group the dropdown by it.
 - Label every exercise in the dropdowns. List the unsure ones for Joe.

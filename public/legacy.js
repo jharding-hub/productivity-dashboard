@@ -14958,6 +14958,25 @@ var WO_EXERCISES={
     alts:['sprint_intervals','tabata_burpees','step_mill','jump_rope']}
 };
 
+// -- Equipment labels (docs/plans/workout-tool.md, step 6) -------------------
+// Every id in WO_EXERCISES belongs in exactly one list. A new exercise needs to
+// be added here too. The order here is the order of the dropdown groups.
+var WO_EQUIPMENT={
+  'Barbell':['db_bench','db_shoulder_press','trap_bar_dl','close_grip_bench','bent_over_row','skull_crusher_ez'],
+  'Dumbbell':['dumbbell_bench','dumbbell_incline','db_floor_press','goblet_squat','db_front_squat','hack_squat','box_squat','sumo_squat','walking_lunge','db_row','chest_supported_row','rdl','good_morning','stiff_leg_dl','hip_thrust','sumo_rdl','single_leg_rdl','step_ups','reverse_lunge','split_squat','bulgarian_split','db_lateral_lunge','curtsy_lunge','dumbbell_shoulder_press','arnold_press','lateral_raise','db_upright_row','rear_delt_fly','front_raise','shrug','db_tricep_ext','skull_crusher','close_grip_press','db_kickback','tricep_kickback','db_bicep_curl','hammer_curl','incline_curl','concentration_curl','preacher_curl','db_21s','reverse_curl','db_deadlift','farmer_carry','suitcase_carry','overhead_carry','single_leg_calf_raise','db_fly'],
+  'Weight machine':['db_incline','pec_deck','smith_bench','chest_press_machine','leg_press','smith_squat','pullups','t_bar_row','leg_curl','machine_shoulder','overhead_press_machine','tricep_machine','machine_curl','standing_calf_raise','seated_calf_raise','reverse_pec_deck'],
+  'Cable machine':['cable_chest','cable_crossover','cable_fly','lat_pulldown','cable_row','straight_arm_pulldown','close_grip_pulldown','cable_pull_through','cable_lateral','face_pull','cable_pushdown','cable_overhead_tri','tricep_pushdown','cable_curl','cable_hammer_curl','pallof_press'],
+  'Kettlebell':['kb_swing','kb_turkish_getup','kb_clean_press','kb_windmill','kb_renegade_row','kb_halo','kb_gladiator','kb_double_deadlift','kb_double_front_squat','kb_gorilla_row','kb_bottoms_up_press','kb_rack_carry'],
+  'Bodyweight':['pushup_weighted','dips_chest','dip','wall_sit','pullup','ring_row','nordic_curl','bench_dip','plank','side_plank','dead_bug','ab_wheel','hanging_knee_raise','chin_up','push_up','incline_push_up','decline_push_up','diamond_push_up','pike_push_up','handstand_hold','inverted_row','bw_squat','jump_squat','pistol_progression','lunge_bw','jump_lunge','glute_bridge','single_leg_glute_bridge','burpee','mountain_climber','bear_crawl','crab_walk','high_knees','jumping_jack','box_jump','jump_rope','hollow_hold','tabata_burpees','tabata_mountain_climbers','emom_squats','amrap_full_body','sprint_intervals'],
+  'Cardio':['step_mill','cardio_intervals']
+};
+// slotEq overrides the label for a program slot's own exercise only (the
+// Bodyweight + HIIT track does some dumbbell and machine moves without weight).
+function _woEquip(exId,primaryId,slotEq){
+  if(slotEq&&exId===primaryId)return slotEq;
+  return Object.keys(WO_EQUIPMENT).find(function(k){return WO_EQUIPMENT[k].indexOf(exId)!==-1;})||'';
+}
+
 // -- 3-Day Evidence-Based Whole-Body Program -------------------------------
 // Basis: Schoenfeld et al. (2016) -- twice-weekly frequency per muscle group optimal.
 // Each day trains upper AND lower body. Days alternate push/pull emphasis to allow recovery.
@@ -15077,9 +15096,9 @@ var WO_PROGRAM_BODYWEIGHT=[
     rationale:'Bodyweight squat/hinge patterns at higher volume, unilateral work for stability, finishing with low-impact bike or rower intervals instead of sprints or jumps.',
     exercises:[
       {id:'bw_squat',sets:'4×15–25',rest:'60 sec',note:'Squat pattern volume'},
-      {id:'reverse_lunge',sets:'3×10 each',rest:'60 sec',note:'Unilateral (bodyweight)'},
+      {id:'reverse_lunge',eq:'Bodyweight',sets:'3×10 each',rest:'60 sec',note:'Unilateral (bodyweight)'},
       {id:'single_leg_glute_bridge',sets:'3×10 each',rest:'45 sec',note:'Posterior chain isolation'},
-      {id:'standing_calf_raise',sets:'3×15–25',rest:'30 sec',note:'Calves (bodyweight)'},
+      {id:'standing_calf_raise',eq:'Bodyweight',sets:'3×15–25',rest:'30 sec',note:'Calves (bodyweight)'},
       {id:'hollow_hold',sets:'3×20–40 sec',rest:'30 sec',note:'Deep core static'},
       {id:'cardio_intervals',sets:'1× 6–8 rounds',rest:'--',note:'Low-impact HIIT finisher -- bike or rower'}
     ]
@@ -15088,10 +15107,10 @@ var WO_PROGRAM_BODYWEIGHT=[
     day:'C',name:'Full Body MetCon',
     rationale:'Mixed-modality circuit. Builds work capacity that translates to occupational tasks (scene calls, patient transfers, long shifts). Impact moves swapped for knee-friendly equivalents -- controlled squat instead of a jump, weighted step-ups instead of a burpee warm-up.',
     exercises:[
-      {id:'step_ups',sets:'3×8–12 each',rest:'60 sec',note:'Warm-up set -- bodyweight or light DB, no jump'},
+      {id:'step_ups',eq:'Bodyweight',sets:'3×8–12 each',rest:'60 sec',note:'Warm-up set -- bodyweight or light DB, no jump'},
       {id:'push_up',sets:'3×12–20',rest:'45 sec',note:'Upper push'},
       {id:'inverted_row',sets:'3×10–15',rest:'45 sec',note:'Upper pull'},
-      {id:'box_squat',sets:'3×10–15',rest:'45 sec',note:'Lower -- controlled sit-back, no jump'},
+      {id:'box_squat',eq:'Bodyweight',sets:'3×10–15',rest:'45 sec',note:'Lower -- controlled sit-back, no jump'},
       {id:'bear_crawl',sets:'3×30–45 sec',rest:'30 sec',note:'Anti-rotation core'},
       {id:'cardio_intervals',sets:'1× 15 min',rest:'--',note:'Low-impact conditioning finisher -- bike or rower'}
     ]
@@ -15390,15 +15409,23 @@ function _renderInclineWarmup(dayLetter){
 
 function _renderExercise(ex,slotId){
   var exData=WO_EXERCISES[ex.id];
-  var opts='<option value="'+ex.id+'">'+exData.name+'</option>'
-    +exData.alts.map(function(aid){var a=WO_EXERCISES[aid];return a?'<option value="'+aid+'">'+a.name+'</option>':'';}).join('');
+  var equip=_woEquip(ex.id,ex.id,ex.eq);
+  // Dropdown grouped by equipment. The slot's own group comes first and the slot's
+  // own exercise first within it, so it is the one selected.
+  var ids=[ex.id].concat(exData.alts.filter(function(aid){return WO_EXERCISES[aid];}));
+  var labels=[equip].concat(Object.keys(WO_EQUIPMENT).filter(function(k){return k!==equip;}));
+  var opts=labels.map(function(label){
+    var group=ids.filter(function(id){return _woEquip(id,ex.id,ex.eq)===label;})
+      .map(function(id){return '<option value="'+id+'">'+WO_EXERCISES[id].name+'</option>';}).join('');
+    return group?'<optgroup label="'+label+'">'+group+'</optgroup>':'';
+  }).join('');
   return '<div class="wo-exercise">'
     +'<div class="wo-ex-top">'
-    +'<select class="wo-ex-select" data-primary="'+ex.id+'" onchange="woExChanged(this)">'+opts+'</select>'
+    +'<select class="wo-ex-select" data-primary="'+ex.id+'" data-eq="'+(ex.eq||'')+'" onchange="woExChanged(this)">'+opts+'</select>'
     +'<button class="btn btn-sm wo-quicksub" onclick="woQuickSub(this)" title="Random alternative -- for crowded gym or variety" style="font-size:11px;padding:3px 8px;flex-shrink:0;">&#127922;</button>'
     +'<button class="btn btn-sm" onclick="showExerciseInfo(this.closest(\'.wo-exercise\').querySelector(\'.wo-ex-select\').value)" style="font-size:11px;padding:3px 9px;flex-shrink:0;">&#9432; How-to</button>'
     +'</div>'
-    +'<div class="wo-ex-note">'+ex.sets+' &bull; '+ex.note+'</div>'
+    +'<div class="wo-ex-note"><strong class="wo-ex-equip">'+equip+'</strong> &bull; '+ex.sets+' &bull; '+ex.note+'</div>'
     +'<div class="wo-log-block">'+_renderLogBlock(ex.id)+'</div>'
     +'</div>';
 }
@@ -15620,6 +15647,8 @@ function woExChanged(sel){
   var container=sel.closest('.wo-exercise');
   var block=container&&container.querySelector('.wo-log-block');
   if(block)block.innerHTML=_renderLogBlock(exId);
+  var tag=container&&container.querySelector('.wo-ex-equip');
+  if(tag)tag.textContent=_woEquip(exId,sel.dataset.primary,sel.dataset.eq);
 }
 
 function woQuickSub(btnEl){
