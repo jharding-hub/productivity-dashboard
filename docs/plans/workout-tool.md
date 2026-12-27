@@ -59,9 +59,9 @@ Line numbers are from 2026-12-27. Re-check them with `docs/legacy-map.md`.
   `_woEntry()` turns it into an undated `prev` when there is no newer data.
 - `incline_walk_a` / `incline_walk_b` are warm-up logs with `minutes` and
   `incline`. They use `woLog()`, not set rows.
-- `workoutLog` is NOT in `public/sync-merge.js`. `load()` and the snapshot
-  listener spread the cloud copy over the local one, so the newer save replaces
-  the whole log. Two devices can lose each other's sets.
+- `workoutLog` is merged by `mergeWorkoutLog()` in `public/sync-merge.js` since
+  step 3a: sessions match by date, and the newer change to each set wins (`u`,
+  stamped by the logging code). Before that, the newer save replaced the log.
 - `completedWorkouts` is merged by id (`SYNC_UNION_ARRAYS`) and capped at 100.
   Before step 2 its records had no id, so every sync emptied the list.
   `workoutLifetimeCount` is separate and was not affected. The iPhone app
@@ -71,15 +71,19 @@ Line numbers are from 2026-12-27. Re-check them with `docs/legacy-map.md`.
   Neither is fixed yet. Step 8 needs "counts once".
 - `_renderExercise()` builds the combined name from the exercise plus its first
   alternative.
-- Not yet searched: the rest of `legacy.js` for other code that reads
-  `workoutLog`. Do this before step 3.
+- Searched 2026-12-27: only the workout section and startup defaults use
+  `workoutLog`.
 
 ## Step 3: merge safely and keep every workout
 Goal: sets and times logged on two devices both survive, and no past session is
 overwritten again.
-- Suggested storage: a separate Firestore doc for history, like
-  `completedTasks`, because the dashboard doc has a 1 MiB limit. To be agreed
-  with Joe.
+- Agreed with Joe: history lives in its own Firestore doc, `workoutHistory`.
+  Unlike the other own-docs, each save must read, merge, then write, because two
+  open devices would overwrite each other. Give each record the id
+  `exId|date` so every device makes the same one. Warn before the 1 MiB limit.
+- Parts, one commit each: 3a merge sets (built), 3b account deletion in the
+  Worker, 3c the history doc, 3d recover sessions from older exports (optional).
+- Incline walk entries have no date. 3c adds one so they can be kept.
 - A new doc also needs: its local key in `UID_SCOPED_LS_PREFIXES` (legacy.js),
   its name in `USER_DATA_DOCS` in centerpost-workers `jarvis/routes/account.js`
   so account deletion removes it (a Worker deploy, by Joe), and
@@ -141,6 +145,9 @@ Bodyweight + HIIT, where "Dumbbell" and "Weight machine" would be wrong. Ask Joe
   with no date. Overwrite nothing.
 - `assisted_pullup` had no entry in the backup, so nothing is in the way.
 - `smith_bench` has Smith machine how-to text that must change with the label.
+- Removing an entry from `workoutLog` does not delete it: the merge brings it
+  back from the other copy. Clear the old entry's sets with a newer `u` instead,
+  and test that against a stale device.
 - The move must run once per account and be safe to repeat. An iPhone on the old
   build can still log under the old ids.
 - Take a fresh export first.

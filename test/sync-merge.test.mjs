@@ -1354,3 +1354,112 @@ test('FIX (new id + tombstone): the moved item exists once, only at its new loca
     assert.equal(out._tombstoneFloor, day(10));
   });
 }
+
+// ── Workout log merge (docs/plans/workout-tool.md, step 3a) ──────────────
+// All numbers are made up.
+{
+  const D1 = '2026-01-05', D2 = '2026-01-07', D3 = '2026-01-09';
+  const s = (w, r, u) => (u ? { w, r, u } : { w, r });
+  const blank = () => ({ w: '', r: '' });
+  const wr = sets => (sets || []).map(x => [x.w, x.r].join('/'));
+  const merge = (a, b) => reconcileSync(a, b).workoutLog;
+  const st = (ex, at = 1) => ({ _updatedAt: at, workoutLog: { squat: ex } });
+  // Every rule must give the same answer whichever device does the merging.
+  const both = (a, b, check) => { check(merge(a, b).squat); check(merge(b, a).squat); };
+
+  test('workout 1: sets logged on two devices the same day are both kept', () => {
+    both(st({ cur: [s('100', '10', 10), blank(), blank()], curDate: D1 }),
+         st({ cur: [blank(), s('110', '8', 20), blank()], curDate: D1 }),
+         e => { assert.deepEqual(wr(e.cur), ['100/10', '110/8', '/']); assert.equal(e.curDate, D1); });
+  });
+
+  test('workout 2: a corrected number wins, even inside an older saved state', () => {
+    both(st({ cur: [s('105', '10', 50), blank(), blank()], curDate: D1 }, 1),
+         st({ cur: [s('100', '10', 10), blank(), blank()], curDate: D1 }, 99),
+         e => assert.deepEqual(wr(e.cur), ['105/10', '/', '/']));
+  });
+
+  test('workout 3: a set cleared on purpose stays cleared', () => {
+    both(st({ cur: [s('', '', 50), blank(), blank()], curDate: D1, prev: [s('90', '10')], prevDate: '2026-01-02' }),
+         st({ cur: [s('100', '10', 10), blank(), blank()], curDate: D1, prev: [s('90', '10')], prevDate: '2026-01-02' }),
+         e => { assert.deepEqual(wr(e.cur), ['/', '/', '/']); assert.deepEqual(wr(e.prev), ['90/10']); });
+  });
+
+  test('workout 4: one device rolled over to a new day, the other did not', () => {
+    both(st({ cur: [blank(), blank(), blank()], prev: [s('100', '10', 10)], prevDate: D2 }),
+         st({ cur: [s('100', '10', 10), blank(), blank()], curDate: D2, prev: [s('90', '10', 5)], prevDate: D1 }),
+         e => { assert.equal(e.curDate, D2); assert.equal(e.prevDate, D1); assert.deepEqual(wr(e.prev), ['90/10']); });
+  });
+
+  test('workout 5: different days on each device keep the two newest, in order', () => {
+    both(st({ cur: [s('100', '10', 10)], curDate: D1 }),
+         st({ cur: [s('120', '6', 30)], curDate: D3, prev: [s('110', '8', 20)], prevDate: D2 }),
+         e => { assert.equal(e.curDate, D3); assert.equal(e.prevDate, D2); assert.equal(e.cur.length, 3); });
+  });
+
+  test('workout 6: an old build saves no stamps — filled beats blank, then the newer save wins', () => {
+    both(st({ cur: [s('100', '10'), blank(), blank()], curDate: D1 }, 1),
+         st({ cur: [blank(), blank(), blank()], curDate: undefined }, 99),
+         e => assert.deepEqual(wr(e.cur), ['100/10', '/', '/']));
+    both(st({ cur: [s('100', '10')], curDate: D1 }, 1),
+         st({ cur: [s('105', '10')], curDate: D1 }, 99),
+         e => assert.deepEqual(wr(e.cur), ['105/10', '/', '/']));
+  });
+
+  test('workout 7: an undated older session is kept as the oldest', () => {
+    both(st({ cur: [blank(), blank(), blank()], prev: [s('80', '10')], weight: '80', reps: '10', sets: '1' }),
+         st({ cur: [s('100', '10', 10)], curDate: D1 }),
+         e => { assert.equal(e.curDate, D1); assert.deepEqual(wr(e.prev), ['80/10']); assert.equal(e.prevDate, undefined); assert.equal(e.weight, '80'); });
+  });
+
+  test('workout 8: an exercise on only one device is kept, and other set fields travel along', () => {
+    const t = '2026-01-05T17:30:00-05:00';
+    const out = merge({ workoutLog: { row: { cur: [{ w: '50', r: '10', u: 5, t }], curDate: D1 } } },
+                      { workoutLog: { row: { cur: [blank()], curDate: D1 }, press: { cur: [s('60', '8', 5)], curDate: D1 } } });
+    assert.deepEqual(Object.keys(out).sort(), ['press', 'row']);
+    assert.equal(out.row.cur[0].t, t);
+  });
+
+  test('workout 9: the incline walk keeps its newer entry and gains no set rows', () => {
+    both(st({ minutes: '15', incline: '10', u: 50 }), st({ minutes: '12', incline: '8', u: 10 }, 99),
+         e => assert.deepEqual(e, { minutes: '15', incline: '10', u: 50 }));
+  });
+
+  test('workout 10: merging again changes nothing, inputs are untouched, no log adds no key', () => {
+    const a = st({ cur: [s('100', '10', 10), blank(), blank()], curDate: D2, prev: [s('90', '10')], prevDate: D1 });
+    const b = st({ cur: [blank(), s('110', '8', 20)], curDate: D2 });
+    const before = JSON.stringify([a, b]);
+    const once = merge(a, b);
+    assert.equal(JSON.stringify([a, b]), before);
+    assert.deepEqual(merge({ workoutLog: once }, b), once);
+    assert.deepEqual(merge({ workoutLog: once }, { workoutLog: once }), once);
+    assert.ok(!('workoutLog' in reconcileSync({}, {})));
+  });
+
+  test('workout 11: the REAL logging code stamps sets, and the stamp survives a new day', () => {
+    const src = readFileSync(new URL('../public/legacy.js', import.meta.url), 'utf8');
+    const grab = n => { const m = src.match(new RegExp('^function ' + n + '\\([\\s\\S]*?^\\}', 'm')); assert.ok(m, n + ' found'); return m[0]; };
+    const names = ['_woSetHasData', '_woEntry', 'woLogSet', 'woCopyLast', 'woLog'];
+    const day = { v: D1 };
+    const device = () => {
+      const state = { workoutLog: {} };
+      const api = new Function('state', 'save', 'toast', '_renderLogBlock', '_woLocalDayKey',
+        names.map(grab).join('\n') + ';return {' + names.join(',') + '};')(state, () => {}, () => {}, () => '', () => day.v);
+      return { state, ...api };
+    };
+    const phone = device(), mac = device();
+    phone.woLogSet('squat', 0, 'w', '100'); phone.woLogSet('squat', 0, 'r', '10');
+    mac.woLogSet('squat', 1, 'w', '110'); mac.woLogSet('squat', 1, 'r', '8');
+    const log = merge(phone.state, mac.state);
+    assert.deepEqual(wr(log.squat.cur), ['100/10', '110/8', '/']);
+    phone.state.workoutLog = log;
+    day.v = D2;
+    phone.woCopyLast('squat');
+    const e = phone.state.workoutLog.squat;
+    assert.equal(e.prevDate, D1);
+    assert.ok(e.prev[0].u > 0, 'stamp kept in prev');
+    assert.ok(e.cur[0].u > 0, '"= last" stamps too');
+    phone.woLog('incline_walk_a', 'incline', '10');
+    assert.ok(phone.state.workoutLog.incline_walk_a.u > 0);
+  });
+}

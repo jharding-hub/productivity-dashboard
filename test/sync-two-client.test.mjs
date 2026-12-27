@@ -133,4 +133,21 @@ describe('two-client sync via the real Firestore emulator', () => {
     const ids = final.reminders.map(r => r.id).sort();
     assert.deepEqual(ids, ['V', 'W', 'Y']);
   });
+
+  it('workout sets logged on both devices survive the round trip (made-up numbers)', async () => {
+    const A = deviceA(), B = deviceB();
+    const D = '2026-01-05', none = { w: '', r: '' };
+    await writeState(A, { workoutLog: {}, _updatedAt: 1000 });
+    const localB = await readState(B);
+
+    // A logs set 1 and saves. B, not having seen it, logs set 2.
+    await writeState(A, { workoutLog: { squat: { cur: [{ w: '100', r: '10', u: 2000 }, none, none], curDate: D } }, _updatedAt: 2000 });
+    localB.workoutLog = { squat: { cur: [none, { w: '110', r: '8', u: 2500 }, none], curDate: D } };
+    localB._updatedAt = 2500;
+
+    // B receives A's save, merges, and saves back.
+    await writeState(B, Object.assign({}, localB, reconcileSync(localB, await readState(B))));
+    const final = await readState(A);
+    assert.deepEqual(final.workoutLog.squat.cur.map(s => s.w + '/' + s.r), ['100/10', '110/8', '/']);
+  });
 });

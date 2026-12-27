@@ -15385,9 +15385,11 @@ function _renderExercise(ex,slotId){
 
 // -- 3-set logging ----------------------------------------------------------
 // state.workoutLog[exId] = {
-//   cur:[{w,r},{w,r},{w,r}], curDate:'YYYY-MM-DD',   // this session
-//   prev:[{w,r},...],        prevDate:'YYYY-MM-DD'    // last session
+//   cur:[{w,r,u},{w,r,u},{w,r,u}], curDate:'YYYY-MM-DD',   // this session
+//   prev:[{w,r,u},...],            prevDate:'YYYY-MM-DD'    // last session
 // }
+// u = time (ms) the set was last changed. Every site that changes a set must
+// stamp it: mergeWorkoutLog (sync-merge.js) keeps the newer copy of each set.
 // Legacy entries were a single {weight,reps,sets} that got overwritten every
 // session, so progressive overload was invisible. Migration turns that one
 // row into `prev` so it shows as "Last time" and the inputs start empty.
@@ -15417,7 +15419,9 @@ function _woEntry(exId){
   while(e.cur.length<3)e.cur.push({w:'',r:''});
   var today=_woLocalDayKey();
   if(e.curDate&&e.curDate!==today&&_woSetHasData(e.cur)){
-    e.prev=e.cur.map(function(x){return {w:x.w||'',r:x.r||''};});
+    // Copy the whole set, not just w/r: u (last changed) and any later field
+    // must survive the rollover.
+    e.prev=e.cur.map(function(x){return Object.assign({},x,{w:x.w||'',r:x.r||''});});
     e.prevDate=e.curDate;
     e.cur=[{w:'',r:''},{w:'',r:''},{w:'',r:''}];
     e.curDate=undefined;
@@ -15453,13 +15457,14 @@ function _renderLogBlock(exId){
 function woLogSet(exId,idx,field,val){
   var e=_woEntry(exId);
   e.cur[idx][field]=val;
+  e.cur[idx].u=Date.now(); // decides which device's copy wins, see mergeWorkoutLog
   e.curDate=_woLocalDayKey();
   save();
 }
 function woCopyLast(exId,btn){
   var e=_woEntry(exId);
   if(!_woSetHasData(e.prev))return;
-  e.cur=[0,1,2].map(function(i){var p=(e.prev||[])[i]||{};return {w:p.w||'',r:p.r||''};});
+  e.cur=[0,1,2].map(function(i){var p=(e.prev||[])[i]||{};return {w:p.w||'',r:p.r||'',u:Date.now()};});
   e.curDate=_woLocalDayKey();
   save();
   var block=btn&&btn.closest('.wo-log-block');
@@ -15498,6 +15503,7 @@ function woLog(exId,field,val){
   if(!state.workoutLog)state.workoutLog={};
   if(!state.workoutLog[exId])state.workoutLog[exId]={weight:'',reps:'',sets:''};
   state.workoutLog[exId][field]=val;
+  state.workoutLog[exId].u=Date.now(); // newer entry wins in mergeWorkoutLog
   save();
 }
 

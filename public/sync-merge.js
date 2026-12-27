@@ -262,6 +262,86 @@ function pruneTombstones(tomb, cutoffMs){
   return { tomb: out, pruned: pruned };
 }
 
+// ── Workout log (docs/plans/workout-tool.md, step 3a, 2026-12-27) ─────────
+// state.workoutLog is a map { exId: entry }, not an array of {id}. Before this
+// it was merged by nothing: whichever copy was spread last replaced the whole
+// log, so sets typed on the other device vanished.
+//
+// entry = { cur:[set x3], curDate, prev:[set], prevDate }   set = { w, r, u }
+// u is the time (ms) that set was last changed. Any other field on a set
+// travels with it. Rules:
+//   - Sessions are matched by DATE, not by cur/prev: one device may already
+//     have rolled cur into prev while the other has not.
+//   - Same date: each set is decided on its own. Newer u wins, including a set
+//     that was cleared on purpose (blank, with a newer u).
+//   - Tie (an older build does not write u): a filled set beats a blank one,
+//     then the copy from the more recently saved state wins, then cloud.
+//   - The newest session comes back as cur and the next as prev. _woEntry() in
+//     legacy.js rolls cur into prev when it is not from today.
+//   - An exercise on only one side is kept. Removing an entry from the map is
+//     therefore NOT a deletion: the other copy would bring it back.
+function _woSetFilled(s){ return !!(s && (s.w || s.r)); }
+
+function _woMergeSet(l, c, preferLocal){
+  if(!l || !c) return Object.assign({w:'',r:''}, l || c);
+  var lu = l.u || 0, cu = c.u || 0, pick;
+  if(lu !== cu) pick = lu > cu ? l : c;
+  else if(_woSetFilled(l) !== _woSetFilled(c)) pick = _woSetFilled(l) ? l : c;
+  else pick = preferLocal ? l : c;
+  return Object.assign({w:'',r:''}, pick);
+}
+
+// Sessions of one entry as { dateOrEmpty: sets }. A blank, never-edited cur is
+// not a session. A blank one WITH a stamp is: it records a deliberate clear.
+function _woSessions(e){
+  var out = Object.create(null);
+  [[e.prev, e.prevDate], [e.cur, e.curDate]].forEach(function(p){
+    var sets = Array.isArray(p[0]) ? p[0] : [];
+    if(sets.some(function(s){ return _woSetFilled(s) || (s && s.u && p[1]); })) out[p[1] || ''] = sets;
+  });
+  return out;
+}
+
+function _woMergeEntry(l, c, preferLocal){
+  if(!l || !c) return l || c;
+  // Fields outside the sessions: the incline walk's minutes/incline (stamped
+  // with u on the entry itself) and the old single weight/reps/sets row.
+  var lu = l.u || 0, cu = c.u || 0;
+  var localWins = lu !== cu ? lu > cu : preferLocal;
+  var out = localWins ? Object.assign({}, c, l) : Object.assign({}, l, c);
+  if(!l.cur && !c.cur && !l.prev && !c.prev) return out;
+  delete out.cur; delete out.curDate; delete out.prev; delete out.prevDate;
+
+  var ls = _woSessions(l), cs = _woSessions(c), merged = Object.create(null);
+  Object.keys(ls).concat(Object.keys(cs)).forEach(function(d){
+    if(merged[d]) return;
+    var a = ls[d] || [], b = cs[d] || [], sets = [];
+    for(var i=0;i<Math.max(a.length, b.length);i++) sets.push(_woMergeSet(a[i], b[i], preferLocal));
+    merged[d] = sets;
+  });
+  // YYYY-MM-DD sorts as text. The undated session ('') is the oldest.
+  var dates = Object.keys(merged).sort().reverse();
+  out.cur = [];
+  if(dates.length && dates[0]){ out.curDate = dates.shift(); out.cur = merged[out.curDate]; }
+  while(out.cur.length < 3) out.cur.push({w:'',r:''});
+  for(var j=0;j<dates.length;j++){
+    if(!merged[dates[j]].some(_woSetFilled)) continue;   // cleared: nothing to show as "Last time"
+    out.prev = merged[dates[j]];
+    if(dates[j]) out.prevDate = dates[j];
+    break;
+  }
+  return out;
+}
+
+function mergeWorkoutLog(local, cloud, preferLocal){
+  local = local || {}; cloud = cloud || {};
+  var out = {};
+  Object.keys(cloud).concat(Object.keys(local)).forEach(function(id){
+    if(!Object.prototype.hasOwnProperty.call(out, id)) out[id] = _woMergeEntry(local[id], cloud[id], preferLocal);
+  });
+  return out;
+}
+
 // Reconcile a local state snapshot against a cloud snapshot. Returns ONLY the
 // fields it owns (the synced arrays + both merged tombstone maps) for the
 // caller to Object.assign onto state. Pure — never mutates its inputs.
@@ -319,6 +399,9 @@ function reconcileSync(local, cloud, opts){
       out[k] = _dropTombstoned(mergeById(local[k], cloud[k]), archiveTomb);
     }
   });
+  if(local.workoutLog || cloud.workoutLog){
+    out.workoutLog = mergeWorkoutLog(local.workoutLog, cloud.workoutLog, (local._updatedAt||0) > (cloud._updatedAt||0));
+  }
   // Prune LAST: the arrays above were filtered with the full map, so an item
   // whose tombstone is past the window is still removed in the same merge
   // that forgets the tombstone.
@@ -363,7 +446,7 @@ function reconcileLifetimeCounter(inMemory, loadedValue, arrayFloor){
 // there; under Node's CommonJS loader it exposes the pure functions for
 // test/sync-merge.test.mjs.
 if(typeof module!=='undefined' && module.exports){
-  module.exports = { _syncItemTime, mergeById, mergeTombstones, _dropTombstoned, mergeProjects, reconcileSync, reconcileLifetimeCounter, mergeDeviceHeartbeats, DEVICE_HEARTBEAT_MAX, SYNC_ACTIVE_ARRAYS, SYNC_UNION_ARRAYS,
+  module.exports = { mergeWorkoutLog, _syncItemTime, mergeById, mergeTombstones, _dropTombstoned, mergeProjects, reconcileSync, reconcileLifetimeCounter, mergeDeviceHeartbeats, DEVICE_HEARTBEAT_MAX, SYNC_ACTIVE_ARRAYS, SYNC_UNION_ARRAYS,
                      mergeTombstoneFloor, isStaleForFloor, SYNC_VERSION, TOMBSTONE_STALE_MARGIN_MS,
                      pruneAllowed, pruneTombstones, TOMBSTONE_MAX_AGE_MS, DEVICE_IGNORE_STALE_DAYS };
 }
