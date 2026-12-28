@@ -15569,7 +15569,7 @@ function _renderExercise(ex,slotId){
   var exData=WO_EXERCISES[ex.id];
   var equip=_woEquip(ex.id,ex.id,ex.eq);
   // plan = rows for the plan's own sets (at least 3), rows = with the added ones.
-  var added=_woAddedHere(ex.id),plan=_woRows(ex.sets),rows=Math.max(plan,(parseInt(ex.sets,10)||0)+added);
+  var added=_woAddedHere(ex.id),first=parseInt(ex.sets,10)||0,plan=_woRows(ex.sets),rows=Math.max(plan,first+added);
   // Dropdown grouped by equipment. The slot's own group comes first and the slot's
   // own exercise first within it, so it is the one selected.
   var ids=[ex.id].concat(exData.alts.filter(function(aid){return WO_EXERCISES[aid];}));
@@ -15586,8 +15586,8 @@ function _renderExercise(ex,slotId){
     +'<button class="btn btn-sm" onclick="showExerciseInfo(this.closest(\'.wo-exercise\').querySelector(\'.wo-ex-select\').value)" style="font-size:11px;padding:3px 9px;flex-shrink:0;">&#9432; How-to</button>'
     +'</div>'
     +'<div class="wo-ex-note"><strong class="wo-ex-equip">'+equip+'</strong> &bull; '+ex.sets
-    +(added?' <strong>+ '+added+' added set'+(added===1?'':'s')+'</strong>':'')+' &bull; '+ex.note+'</div>'
-    +'<div class="wo-log-block" data-top="'+_woRepTop(ex.sets)+'" data-rows="'+rows+'" data-plan="'+plan+'">'+_renderLogBlock(ex.id,_woRepTop(ex.sets),rows,plan)+'</div>'
+    +(added?' <span class="wo-added-tag">+ '+added+' added set'+(added===1?'':'s')+'</span>':'')+' &bull; '+ex.note+'</div>'
+    +'<div class="wo-log-block" data-top="'+_woRepTop(ex.sets)+'" data-rows="'+rows+'" data-plan="'+plan+'" data-first="'+first+'" data-added="'+added+'">'+_renderLogBlock(ex.id,_woRepTop(ex.sets),rows,plan,first,added)+'</div>'
     +'</div>';
 }
 
@@ -15854,7 +15854,9 @@ function _woRows(sets){
   return Math.max(3,m?+m[1]:0);
 }
 // plan = rows without sets added from Week coach. Same as rows when left out.
-function _renderLogBlock(exId,top,rows,plan){
+// first, added = where the added sets start (0 is Set 1) and how many get the tag.
+function _renderLogBlock(exId,top,rows,plan,first,added){
+  first=+first||0;added=+added||0;
   rows=Math.max(3,+rows||0);
   plan=+plan||rows;
   var e=_woEntry(exId,rows),shown=rows;
@@ -15889,6 +15891,7 @@ function _renderLogBlock(exId,top,rows,plan){
       +'<span class="wo-log-label">×</span>'
       +'<input class="wo-log-input" type="number" inputmode="numeric" placeholder="'+esc(pl.r||(timed?'sec':'reps'))+'" value="'+esc(c.r||'')+'" oninput="woLogSet(\''+exId+'\','+i+',\'r\',this.value)" title="'+(timed?'Seconds':'Reps')+', set '+(i+1)+'">'
       +(timed?'<span class="wo-log-label">sec</span>':'')
+      +(i>=first&&i<first+added?'<span class="wo-added-tag">Added</span>':'')
       +'<button type="button" class="wo-set-done'+(c.t?' is-done':'')+'" aria-pressed="'+(c.t?'true':'false')+'" aria-label="Set '+(i+1)+' done" onclick="woSetDone(\''+exId+'\','+i+',this)" title="'+(c.t?'Tap to clear the time':'Save the time you finished this set')+'">'
       +(c.t?'✓ '+esc(new Date(c.t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})):'Done')+'</button>'
       +'</div>';
@@ -15906,7 +15909,7 @@ function woSetDone(exId,idx,btn){
   save();
   _woHistoryTouch();
   var block=btn&&btn.closest('.wo-log-block');
-  if(block)block.innerHTML=_renderLogBlock(exId,block.dataset.top,block.dataset.rows,block.dataset.plan);
+  if(block)block.innerHTML=_renderLogBlock(exId,block.dataset.top,block.dataset.rows,block.dataset.plan,block.dataset.first,block.dataset.added);
 }
 function woLogSet(exId,idx,field,val){
   var e=_woEntry(exId,idx+1);
@@ -15933,7 +15936,7 @@ function woCopyLast(exId,btn){
   e.curDate=_woLocalDayKey();
   save();
   _woHistoryTouch();
-  if(block)block.innerHTML=_renderLogBlock(exId,block.dataset.top,block.dataset.rows,block.dataset.plan);
+  if(block)block.innerHTML=_renderLogBlock(exId,block.dataset.top,block.dataset.rows,block.dataset.plan,block.dataset.first,block.dataset.added);
   toast('Filled from last time -- now beat it');
 }
 
@@ -15941,7 +15944,7 @@ function woExChanged(sel){
   var exId=sel.value;
   var container=sel.closest('.wo-exercise');
   var block=container&&container.querySelector('.wo-log-block');
-  if(block)block.innerHTML=_renderLogBlock(exId,block.dataset.top,block.dataset.rows,block.dataset.plan);
+  if(block)block.innerHTML=_renderLogBlock(exId,block.dataset.top,block.dataset.rows,block.dataset.plan,block.dataset.first,block.dataset.added);
   var tag=container&&container.querySelector('.wo-ex-equip');
   if(tag)tag.textContent=_woEquip(exId,sel.dataset.primary,sel.dataset.eq);
 }

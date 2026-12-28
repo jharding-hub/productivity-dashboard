@@ -1634,6 +1634,16 @@ test('FIX (new id + tombstone): the moved item exists once, only at its new loca
     // Two sets added from Week coach: more rows, and the tip still goes by the plan.
     assert.match(api._renderLogBlock('assisted', 8, 5, 3), /all 3 sets last time/);
     assert.equal(rowsIn(api._renderLogBlock('assisted', 8, 5, 3)), 5);
+    // The Added tag sits on the added rows only, and survives the redraw after Done.
+    const tagged = html => html.split('class="wo-log-row"').slice(1).flatMap((r, i) => (r.includes('wo-added-tag') ? [i + 1] : []));
+    state.workoutLog = {};
+    assert.deepEqual(tagged(api._renderLogBlock('squat', 8, 6, 3, 3, 3)), [4, 5, 6]);
+    assert.deepEqual(tagged(api._renderLogBlock('squat', 12, 3, 3, 2, 1)), [3], 'a 2-set exercise already shows three rows');
+    assert.deepEqual(tagged(api._renderLogBlock('squat', 8, 3, 3, 3, 0)), []);
+    assert.deepEqual(tagged(api._renderLogBlock('squat', 8, 3)), []);
+    const added = { dataset: { top: '12', rows: '3', plan: '3', first: '2', added: '1' }, innerHTML: '' };
+    api.woSetDone('squat', 2, btn(added));
+    assert.deepEqual(tagged(added.innerHTML), [3]);
   });
 
   test('workout 15: cardio numbers are remembered, sync, and are not filed as a workout', () => {

@@ -83,7 +83,7 @@ Sources:
 | 2 | Today tab | Opus 5.6, medium | Done 2026-12-27 |
 | 3 | Log tab | Sonnet 5.6, medium | Done 2026-12-27, Joe checked it live |
 | 4 | Week coach: the week and sets per muscle | Opus 5.6, high | Done 2026-12-27, Joe checked it live |
-| 5 | Week coach: Add buttons (5a saving and syncing, 5b the card and Workout rows) | Opus 5.6, high | Done 2026-12-28, not yet checked by Joe |
+| 5 | Week coach: Add buttons (5a saving and syncing, 5b the card and Workout rows) | Opus 5.6, high | Done 2026-12-28. Joe checked Add and reload live; gold tags still to check |
 | 6 | Patterns: lift table | Opus 5.6, high | Not started |
 | 7 | Patterns: headline and 10-day row | Sonnet 5.6, medium | Not started |
 | 8 | Next 2 weeks | Opus 5.6, high | Not started |
@@ -170,7 +170,8 @@ planned exercise with the fewest sets, earliest first, skipping a day that is ti
 On the Workout screen `_woAddedHere` finds a day's added sets, using the same week as
 Week coach. Three things to know:
 - The Workout screen always shows at least 3 rows, so 1 set added to a 2-set exercise
-  (biceps, triceps) adds no row. The "+ 1 added set" note shows it.
+  (biceps, triceps) adds no row. A gold tag marks the note and each added row, because
+  Joe could not see the first version's small text (2026-12-28).
 - An add for an exercise the day no longer plans (another style was chosen) is ignored
   until that style is chosen again.
 - `_renderLogBlock` takes the plan's rows separately, so the "Try 5 lb less help" line
