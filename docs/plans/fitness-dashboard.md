@@ -247,7 +247,7 @@ Check: accepting a card marks the right days and changes the Workout screen.
 
 ## Watch and food data
 Built 2026-12-28. See `docs/plans/athletedata-link.md`. The "n/a" column above fills in for
-Joe's account once the key is on jarvis. Step 8's protein, sleep and HRV cards can use
+Joe's account once Joe connects it. Step 8's protein, sleep and HRV cards can use
 the same numbers.
 
 ## Done when

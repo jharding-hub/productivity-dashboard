@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useWatchData } from '../watchData';
+import { connectWatch, useWatchData } from '../watchData';
 
 // The full Personal Wellness page, opened by the arrow on the small panel
 // (docs/plans/fitness-dashboard.md). Read-only. The sums are pure functions in
@@ -142,6 +142,29 @@ function readHeart(sessions, watch) {
   return window.workoutHeart(sessions, watch.data.workouts);
 }
 
+// Shown to the owner only, while athletedata isn't connected.
+function ConnectCard() {
+  const [status, setStatus] = useState(''); // '' | 'busy' | 'failed'
+  const go = async () => {
+    setStatus('busy');
+    if (!(await connectWatch())) setStatus('failed');
+  };
+  return (
+    <div className="fd-card fd-hero">
+      <div className="fd-connect-text">
+        <h3 className="fd-card-title">Connect athletedata</h3>
+        <div className="fd-note" role="status">
+          {status === 'failed' ? "Couldn't reach athletedata. Try again in a minute."
+            : 'Fills in your watch and food numbers. Centerpost can only read them.'}
+        </div>
+      </div>
+      <button type="button" className="btn btn-accent fd-hero-btn" disabled={status === 'busy'} onClick={go}>
+        {status === 'busy' ? 'Opening…' : 'Connect'}
+      </button>
+    </div>
+  );
+}
+
 function WatchNote({ watch }) {
   if (watch.error) return <span className="fd-note" role="status">Watch and food numbers couldn't load. Close this page and open it again to retry.</span>;
   if (!watch.data || !watch.data.asOf) return null;
@@ -182,6 +205,7 @@ function TodayTab({ watch }) {
         <span className="fd-note">{dayLabel(today, { weekday: 'long', month: 'long', day: 'numeric' })}</span>
         <WatchNote watch={watch} />
       </div>
+      {watch.connect && <ConnectCard />}
       {plan && (
         <div className="fd-card fd-hero">
           <div className="fd-headline">{plan.headline}</div>

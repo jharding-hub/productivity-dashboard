@@ -3350,6 +3350,8 @@ body:has(#loginGate:not(.hidden)) :is(#statusBar,#mobileTabBar,#axis-assistant-r
 .fd-lane-bar,.fd-lane-none{display:flex;align-items:center;justify-content:center;border-radius:4px;}
 .fd-lane-bar{background:color-mix(in srgb,var(--accent) 28%,var(--surface));color:var(--text);font-weight:600;font-variant-numeric:tabular-nums;}
 .fd-lane-none{height:28px;background:var(--border);}
+.fd-connect-text{flex:1 1 300px;}
+.fd-connect-text .fd-card-title{margin-bottom:4px;}
 .fd-food-note{margin:8px 0 0;line-height:1.5;}
 .fd-chart{display:block;width:100%;min-width:480px;max-width:760px;height:auto;}
 .fd-chart text{text-anchor:middle;font-family:inherit;}

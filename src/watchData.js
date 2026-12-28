@@ -8,16 +8,35 @@ import { useEffect, useState } from 'react';
 const FRESH_MS = 10 * 60 * 1000;
 let cache = null; // { key, at, value }
 
-// { data } when it worked, {} when this account has no link, { error } otherwise.
-async function load(user, today) {
+async function ask(user, path) {
   const token = await user.getIdToken();
-  const res = await fetch(window.JARVIS_PROXY_URL + '/fitness-data?today=' + today, {
-    headers: { Authorization: 'Bearer ' + token },
-  });
-  // Not the owner, no route yet, or no key yet: the page stays as it was.
-  if (res.status === 403 || res.status === 404 || res.status === 503) return {};
+  return fetch(window.JARVIS_PROXY_URL + path, { headers: { Authorization: 'Bearer ' + token } });
+}
+
+// { data } when it worked, { connect } when the owner has to connect athletedata,
+// {} when this account has no link, { error } otherwise.
+async function load(user, today) {
+  const res = await ask(user, '/fitness-data?today=' + today);
+  // Only the owner gets a 503: every other account is refused before that check.
+  if (res.status === 503) return { connect: true };
+  // Not the owner, or no route yet: the page stays as it was.
+  if (res.status === 403 || res.status === 404) return {};
   if (!res.ok) return { error: true };
   return { data: await res.json() };
+}
+
+// Leaves for athletedata's page, where the owner approves read-only access.
+// Resolves to false if that couldn't start.
+export async function connectWatch() {
+  try {
+    const res = await ask(window.firebase.auth().currentUser, '/fitness-connect');
+    const url = res.ok && (await res.json()).url;
+    if (!url || !url.startsWith('https://www.athletedata.health/')) return false;
+    window.location.assign(url);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function useWatchData(open) {
@@ -37,7 +56,7 @@ export function useWatchData(open) {
     let stopped = false;
     load(user, today).catch(() => ({ error: true })).then(next => {
       // A failed refresh is not kept, so the next open tries again.
-      if (!next.error) cache = { key, at: Date.now(), value: next };
+      if (!next.error && !next.connect) cache = { key, at: Date.now(), value: next };
       if (!stopped) setValue(old => (next.error ? { ...old, error: true } : next));
     });
     return () => { stopped = true; };

@@ -1,7 +1,7 @@
 # athletedata link
 
-Status: built 2026-12-28, not yet proven with the real key. Joe adds the key and
-deploys jarvis. The iPhone app needs its own TestFlight build.
+Status: built 2026-12-28, not yet proven with the real sign-in. Joe deploys jarvis,
+then taps Connect on the page. The iPhone app needs its own TestFlight build.
 
 This repo is public. Never put a real health number in this file, code, tests or commits.
 
@@ -11,16 +11,20 @@ jarvis reads them from athletedata and passes them through.
 
 - Route: `GET /fitness-data?today=YYYY-MM-DD` on jarvis, owner only. Code:
   `jarvis/routes/fitness.js` and `jarvis/lib/athletedata.js` in the Workers repo.
-- Key: `ATHLETEDATA_KEY`, a Cloudflare secret on jarvis. Never in the app or a repo.
+- Sign-in: OAuth with the read-only scope `mcp:read`, in `jarvis/lib/athletedata-login.js`.
+  Joe could not find an API key on athletedata's MCP page, and a key's docs don't say it
+  can be read-only. The Connect button calls `/fitness-connect`; athletedata sends the
+  browser back to `/fitness-callback`. One row in D1 holds the tokens. There is no secret.
 - Page: `src/watchData.js` loads the numbers, `FitnessDashboard.jsx` shows them.
 
 ## Rules
-- Read only. The key may be able to change records, so `READ_TOOLS` in
+- Read only. The sign-in asks for read access only, and `READ_TOOLS` in
   `athletedata.js` lists the only requests jarvis can make. Add only tools that read.
 - Nothing is saved: not in KV, D1, Firestore, `window.state` or localStorage. The page
   keeps the numbers in memory for up to 10 minutes. They never go to Axis or a log.
-- Every other account gets a 403 and keeps "n/a". So does the owner's while the
-  key is missing.
+- Every other account gets a 403 and keeps "n/a". The owner sees "n/a" and a Connect
+  button until athletedata is connected, or when its access ends.
+- To end it: Settings, Connected apps on athletedata. It is listed as "Personal dashboard".
 - "Not synced" means the link works but athletedata has no number for that day.
 - A workout gets a heart rate only when it is the one lifting (or the one other)
   workout that day in Centerpost and on the watch (`workoutHeart` in `sync-merge.js`).
