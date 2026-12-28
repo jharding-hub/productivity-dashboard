@@ -1,7 +1,7 @@
 # Larger fitness dashboard
 
-Status: plan approved by Joe (2026-12-27). Steps 1 to 7 done. Step 8a built, not yet
-checked live. Next: step 8b.
+Status: plan approved by Joe (2026-12-27). Steps 1 to 7 done. Step 8a done, checked
+live by Joe (2026-12-28). Next: step 8b.
 
 This repo is public, and the design holds Joe's real numbers. Never put weights,
 reps, workout dates or health data from the design, a backup or the app in this
