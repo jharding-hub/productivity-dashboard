@@ -2300,6 +2300,8 @@ var ALL_PANELS=[
   {id:'time',icon:'\u{1F9F0}',name:'Tool Kit',desc:'Breathwork, timer, energy/mood, and journal launcher'},
   {id:'tasklist',icon:'\u{1F4CB}',name:'Task List',desc:'Unified view of all tasks sorted by due date or time'},
   {id:'notes',icon:'\u{1F4DD}',name:'Notes',desc:'Labeled notes with project tags'},
+  // Not 'wellness': that id is the Grounding Session below.
+  {id:'fitness',icon:'\u{1F3CB}',name:'Personal Wellness',desc:'Your workout results, and a button to open Workout'},
   {id:'brain',icon:'\u{1F9E0}',name:'Brain Dump',desc:'Capture fleeting thoughts'},
   {id:'routines',icon:'\u{1F501}',name:'Routines',desc:'Morning, evening, and custom checklists'},
   {id:'wellness',icon:'\u{1F9FA}',name:'Grounding Session',desc:'Breathing and grounding techniques (auto-shows when needed)'},
@@ -2317,10 +2319,13 @@ function initPanelVisibility(){
       state.visiblePanels[id]=FOCUS_DEFAULT_PANELS.includes(id);
     });
   }else{
+    // New = never seen AND never switched on or off. An older build (the iPhone
+    // app lags the web) rewrites knownPanels without the panels it lacks, and
+    // that must not hide one the user already turned on.
+    const newPanels=ids.filter(id=>!state.knownPanels.includes(id)&&state.visiblePanels[id]===undefined);
     ids.forEach(id=>{
       if(state.visiblePanels[id]===undefined) state.visiblePanels[id]=true;
     });
-    const newPanels=ids.filter(id=>!state.knownPanels.includes(id));
     if(newPanels.length>0){
       newPanels.forEach(id=>{state.visiblePanels[id]=false;});
       toast('New panels available! Tap \u2699 Settings to activate.');
@@ -6597,6 +6602,7 @@ var MOBILE_PANELS=[
   {id:'tasklist', icon:'<i class="ti ti-checklist" aria-hidden="true"></i>',label:'Tasks',       badge:'taskListCount'},
   {id:'timeline', icon:'<i class="ti ti-calendar-time" aria-hidden="true"></i>',label:'Timeline', badge:'tlBlockCount'},
   {id:'notes',    icon:'<i class="ti ti-notebook" aria-hidden="true"></i>', label:'Notes',       badge:'noteCount'},
+  {id:'fitness',  icon:'<i class="ti ti-barbell" aria-hidden="true"></i>',  label:'Wellness',    badge:null},
   {id:'brain',    icon:'<i class="ti ti-brain" aria-hidden="true"></i>',    label:'Brain Dump',  badge:null},
   {id:'routines', icon:'<i class="ti ti-repeat" aria-hidden="true"></i>',   label:'Routines',    badge:null},
   {id:'time',     icon:'<i class="ti ti-tool" aria-hidden="true"></i>',     label:'Tool Kit',    badge:null, wide:true},
@@ -6623,7 +6629,7 @@ var MOBILE_PANELS=[
 // horizontally now -- design-handoff variant 2a, which anticipated exactly
 // this. Wellness is deliberately absent: it isn't in MOBILE_PANELS at all,
 // it lives inside the Tool Kit's grounding component.
-var PAGER_PANELS=['projects','tasklist','timeline','notes','reminders','routines','brain','decision'];
+var PAGER_PANELS=['projects','tasklist','timeline','notes','fitness','reminders','routines','brain','decision'];
 var PAGER_ENABLED=!(/[?&]pager=0(&|$)/.test(location.search)||localStorage.getItem('cp_pager')==='0');
 
 // Step 4: restores the last panel viewed instead of always Projects.

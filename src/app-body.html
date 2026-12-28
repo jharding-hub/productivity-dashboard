@@ -136,6 +136,15 @@
 
 
 
+<!-- PERSONAL WELLNESS: workout results (docs/plans/workout-tool.md, steps 9 and 10).
+     Panel id is "fitness" because "wellness" is the Grounding Session.
+     Starts user-hidden; applyPanelVisibility() shows it once switched on. -->
+<div class="panel user-hidden" data-panel="fitness" data-nav="fitness" data-tile="0">
+<div class="panel-header"><div class="panel-title"><span class="drag-handle">&#10495;</span><i class="ti ti-barbell icon" aria-hidden="true"></i> Personal Wellness</div></div>
+<button type="button" class="btn btn-accent fit-open-btn" onclick="openWorkoutModal()"><i class="ti ti-barbell" aria-hidden="true"></i> Open Workout</button>
+<div class="fit-results" id="fitnessResults"><p class="fit-empty">Your workout results will show here.</p></div>
+</div>
+
 <!-- 12. TASK LIST -->
 <div class="panel panel-tile" data-panel="tasklist" data-nav="tasklist" data-tile="1">
 <div class="panel-header"><div class="panel-title"><span class="drag-handle">&#10495;</span><i class="ti ti-checklist icon" aria-hidden="true"></i> Task List</div>

@@ -1978,3 +1978,32 @@ test('FIX (new id + tombstone): the moved item exists once, only at its new loca
     assert.equal(new Set(names).size, names.length, 'no two exercises share a name');
   });
 }
+
+// ── Panel switches (docs/plans/workout-tool.md, step 9) ──────────────────
+test('panels: a new one starts hidden, and an older build cannot hide it again', () => {
+  const src = readFileSync(new URL('../public/legacy.js', import.meta.url), 'utf8');
+  const grab = n => src.match(new RegExp('^function ' + n + '\\([\\s\\S]*?^\\}', 'm'))[0];
+  const list = n => src.match(new RegExp('^var ' + n + '=\\[[\\s\\S]*?\\];', 'm'))[0];
+  const toasts = [];
+  const boot = state => new Function('state', 'save', 'toast', list('ALL_PANELS') + 'var FOCUS_DEFAULT_PANELS=["brain","projects"];'
+    + 'function getPanelIds(){return ALL_PANELS.map(p=>p.id);}' + grab('initPanelVisibility') + ';initPanelVisibility();')(state, () => {}, m => toasts.push(m));
+  const old = ['projects', 'reminders', 'time', 'tasklist', 'notes', 'brain', 'routines', 'wellness', 'decision'];
+  const state = { knownPanels: old.slice(), visiblePanels: { projects: true, notes: false } };
+  boot(state);
+  assert.equal(state.visiblePanels.fitness, false, 'new panel starts hidden');
+  assert.equal(state.visiblePanels.notes, false); assert.equal(state.visiblePanels.brain, true);
+  assert.equal(toasts.length, 1);
+  state.visiblePanels.fitness = true;      // switched on in Settings
+  state.knownPanels = old.slice();         // the iPhone app ran and saved its own list
+  boot(state);
+  assert.equal(state.visiblePanels.fitness, true, 'stays on');
+  assert.equal(toasts.length, 1, 'and is not announced again');
+  // Every phone rail panel exists in all the places it is looked up.
+  const ids = n => [...list(n).matchAll(/id:'(\w+)'/g)].map(m => m[1]);
+  const html = readFileSync(new URL('../src/app-body.html', import.meta.url), 'utf8');
+  for (const id of list('PAGER_PANELS').match(/'(\w+)'/g).map(x => x.slice(1, -1))) {
+    assert.ok(ids('MOBILE_PANELS').includes(id), id + ' in MOBILE_PANELS');
+    assert.ok(html.includes('data-panel="' + id + '"'), id + ' in app-body.html');
+  }
+  assert.ok(ids('ALL_PANELS').includes('fitness'));
+});

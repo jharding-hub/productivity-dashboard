@@ -1,6 +1,7 @@
 # Workout tool and Personal Wellness panel
 
-Status: steps 1 to 8 of 10 built, 1 to 6 checked on the web (2026-12-27). Next: step 9.
+Status: steps 1 to 8 of 10 built, 1 to 6 checked on the web (2026-12-27). Step 9 is in
+two parts: 9a (the panel) is built, next is 9b (health privacy page wording).
 Still to check: start and end times at Joe's next real lifting workout (step 7),
 and Start and Finish at the next real cardio session (step 8).
 Still to check after the next web workout: an export should show it in
@@ -238,6 +239,13 @@ Completed" checkbox:
 - After the first entry, each type fills in with the last numbers.
 
 ## Step 9: Personal Wellness panel
+Two parts, one commit each: 9a the panel (built), 9b the privacy page wording
+(draft the sentence and get Joe's OK first).
+- 9a as built: panel id `fitness`, in `ALL_PANELS`, `MOBILE_PANELS`,
+  `PAGER_PANELS` and `src/app-body.html`, right after Notes. Step 10 fills
+  `#fitnessResults`. The phone rail label is "Wellness". `initPanelVisibility()`
+  now treats a panel as new only if it was never switched on or off: an older
+  iPhone build rewrites `knownPanels` and would have hidden it again.
 - A new panel beside Projects, Tasks and Notes, on desktop and phone, with a
   button that opens Workout.
 - Add it to `ALL_PANELS` and `MOBILE_PANELS` in legacy.js, and to
