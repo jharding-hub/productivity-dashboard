@@ -84,7 +84,7 @@ Sources:
 | 3 | Log tab | Sonnet 5.6, medium | Done 2026-12-27, Joe checked it live |
 | 4 | Week coach: the week and sets per muscle | Opus 5.6, high | Done 2026-12-27, Joe checked it live |
 | 5 | Week coach: Add buttons (5a saving and syncing, 5b the card and Workout rows) | Opus 5.6, high | Done 2026-12-28, Joe checked it live |
-| 6 | Patterns: lift table (6a the rules, 6b the tab) | Opus 5.6, high | Done 2026-12-28, not yet checked live by Joe |
+| 6 | Patterns: lift table (6a the rules, 6b the tab) | Opus 5.6, high | Done 2026-12-28, Joe checked it live |
 | 7 | Patterns: headline and 10-day row | Sonnet 5.6, medium | Not started |
 | 8 | Next 2 weeks | Opus 5.6, high | Not started |
 
