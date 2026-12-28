@@ -82,7 +82,7 @@ Sources:
 | 1 | Arrow and full page, with this week and last workout | Opus 5.6, medium | Done 2026-12-27 |
 | 2 | Today tab | Opus 5.6, medium | Done 2026-12-27 |
 | 3 | Log tab | Sonnet 5.6, medium | Done 2026-12-27, Joe checked it live |
-| 4 | Week coach: the week and sets per muscle | Opus 5.6, high | Done 2026-12-27, not yet checked by Joe |
+| 4 | Week coach: the week and sets per muscle | Opus 5.6, high | Done 2026-12-27, Joe checked it live |
 | 5 | Week coach: Add buttons | Opus 5.6, high | Not started |
 | 6 | Patterns: lift table | Opus 5.6, high | Not started |
 | 7 | Patterns: headline and 10-day row | Sonnet 5.6, medium | Not started |
