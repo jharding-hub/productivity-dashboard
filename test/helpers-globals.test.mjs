@@ -61,10 +61,10 @@ const EXPECTED = {
   '/quick-add-parser.js': { window: ['parseQuickAdd'] },
   '/recurrence-engine.js': { window: ['_nextRecurrenceDate', '_nextOccurrenceOnOrAfter', '_missedRepeatCopy'] },
   '/sync-merge.js': { bare: ['reconcileSync', 'mergeById', 'mergeTombstones', 'SYNC_VERSION'] },
-  '/date-utils.js': { bare: ['todayStr', 'fmtDate', 'setDayAnchorMinutes'] },
+  '/date-utils.js': { bare: ['todayStr', 'fmtDate', 'setDayAnchorMinutes'], window: ['_anchoredNow'] },
   '/day-progress.js': { bare: ['bannerWindow', 'bannerPhase'] },
   '/csv-export.js': { bare: ['downloadCSV'] },
-  '/inline-edit.js': { bare: ['makeEditable', 'makeDateClickable', 'refreshEditables'] },
+  '/inline-edit.js': { bare: ['makeEditable', 'makeDateClickable', 'refreshEditables'], window: ['_registerPanelRenderers'] },
 };
 
 test('index.html lists exactly the 9 helpers, in the expected order', () => {

@@ -25,6 +25,17 @@ import FitnessDashboard from './components/FitnessDashboard';
 
 let legacyLoaded = false;
 
+// legacy.js calls helper-script globals as soon as it runs (_anchoredNow from
+// date-utils.js in load(), _registerPanelRenderers from inline-edit.js at the
+// top of the file). The helpers are deferred <script> tags (one
+// assets/helpers-<hash>.js in a build) that run before React mounts, so by
+// the time this effect runs they have either run or failed to load.
+// test/helpers-globals.test.mjs keeps both names on window.
+function helpersLoaded() {
+  return typeof window._anchoredNow === 'function'
+    && typeof window._registerPanelRenderers === 'function';
+}
+
 export default function App() {
   const ref = useRef(null);
   const [mounts, setMounts] = useState({});
@@ -59,6 +70,18 @@ export default function App() {
       landingLogin: document.getElementById('landing-login-root'),
       statusBar: document.getElementById('status-bar-root'),
     });
+
+    // Right after a deploy, Cloudflare Pages can briefly answer a new
+    // helpers-<hash>.js with the home page's HTML while an unchanged
+    // legacy-<hash>.js still loads. boot-guard.js sees the failed helpers file
+    // and reloads the page, but legacy.js would run first and throw
+    // "_anchoredNow is not defined" / "_registerPanelRenderers is not
+    // defined" (Sentry, 2026-12-27, one minute after 0ae8bdb). Without the
+    // helpers legacy.js cannot start anyway, so leave it to the reload.
+    if (!helpersLoaded()) {
+      console.warn('Centerpost: helper scripts did not load, not starting legacy.js');
+      return;
+    }
 
     const script = document.createElement('script');
     // The built page names the hashed copy (assets/legacy-<hash>.js) in a
