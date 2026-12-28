@@ -569,6 +569,28 @@ function workoutDayStrip(history, today, count){
   return out;
 }
 
+// Heart rate for each session from workoutSessions, in the same order: { avg, max }
+// or null. watch = [{ date, type, avgHr, maxHr }], type as Apple names it. The two
+// share no id, so a session gets a heart rate only when it is the one lifting (or
+// the one other) workout that day in Centerpost AND on the watch. Else it could be
+// another workout's.
+function workoutHeart(sessions, watch){
+  function key(date, lift){ return date + (lift ? '|lift' : '|other'); }
+  function group(list, isLift){
+    var out = Object.create(null);
+    list.forEach(function(w){ var k = key(w.date, isLift(w)); (out[k] = out[k] || []).push(w); });
+    return out;
+  }
+  function lifted(w){ return w.type === 'lift'; }
+  var logged = group(sessions, lifted);
+  var worn = group(watch || [], function(w){ return /StrengthTraining$/.test(w.type || ''); });
+  return sessions.map(function(w){
+    var k = key(w.date, lifted(w)), match = worn[k] || [];
+    if(logged[k].length !== 1 || match.length !== 1 || !match[0].avgHr) return null;
+    return { avg: match[0].avgHr, max: match[0].maxHr || null };
+  });
+}
+
 // The Monday of the week holding today, or of the week that many weeks earlier.
 function _woMonday(today, weeksBack){
   var p = today.split('-'), d = new Date(+p[0], +p[1]-1, +p[2]);
@@ -899,7 +921,7 @@ function reconcileLifetimeCounter(inMemory, loadedValue, arrayFloor){
 // there; under Node's CommonJS loader it exposes the pure functions for
 // test/sync-merge.test.mjs.
 if(typeof module!=='undefined' && module.exports){
-  module.exports = { workoutHistoryImportable, workoutHistoryFromLog, mergeWorkoutHistory, sameWorkoutHistory, workoutHistoryCount, workoutSessions, workoutSummary, workoutLiftDays, workoutDayStrip, workoutCoachWeek, workoutPlanSets, workoutAddedSets, workoutCoach, workoutTrends, workoutLifts, workoutCardio, mergeWorkoutLog, _syncItemTime, mergeById, mergeTombstones, _dropTombstoned, mergeProjects, reconcileSync, reconcileLifetimeCounter, mergeDeviceHeartbeats, DEVICE_HEARTBEAT_MAX, SYNC_ACTIVE_ARRAYS, SYNC_UNION_ARRAYS,
+  module.exports = { workoutHistoryImportable, workoutHistoryFromLog, mergeWorkoutHistory, sameWorkoutHistory, workoutHistoryCount, workoutSessions, workoutSummary, workoutLiftDays, workoutDayStrip, workoutHeart, workoutCoachWeek, workoutPlanSets, workoutAddedSets, workoutCoach, workoutTrends, workoutLifts, workoutCardio, mergeWorkoutLog, _syncItemTime, mergeById, mergeTombstones, _dropTombstoned, mergeProjects, reconcileSync, reconcileLifetimeCounter, mergeDeviceHeartbeats, DEVICE_HEARTBEAT_MAX, SYNC_ACTIVE_ARRAYS, SYNC_UNION_ARRAYS,
                      mergeTombstoneFloor, isStaleForFloor, SYNC_VERSION, TOMBSTONE_STALE_MARGIN_MS,
                      pruneAllowed, pruneTombstones, TOMBSTONE_MAX_AGE_MS, DEVICE_IGNORE_STALE_DAYS };
 }

@@ -57,6 +57,11 @@ By that definition, the following are consumer health data:
 | **Apple Health Mindful Minutes** | Duration of a completed breathwork session | Written by Centerpost **to your device's Apple Health store**. We do not receive it back, and we cannot read anything else in Apple Health. |
 | **AI messages you choose to make health-related** | Whatever you type into Axis | Entered by you — see §4 |
 
+**One exception, for the owner of Centerpost only.** The owner's own account can show the owner's
+own watch and food numbers, including some from Apple Health, which the owner connected through a
+separate service, athletedata. Centerpost displays them without saving them, and they are never sent
+to the AI provider. No other account has this feature.
+
 **Family features.** A separate, unlinked chore-and-routine tracker for children exists at
 `centerpost.app/kids` — it is not part of either app and is reached only by going to that address
 directly. As of August 16, 2026 it has no medication-reminder or other health-adjacent default

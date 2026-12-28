@@ -81,7 +81,7 @@ nothing to track is itself a rejection reason, and it costs user trust for nothi
 | Requirement | Status |
 |---|---|
 | Health data must not be used for advertising or marketing | ✅ No advertising exists anywhere in the app |
-| HealthKit data must not be shared with third parties without permission | ✅ Centerpost **reads no HealthKit data**: `requestAuthorization(toShare: [type], read: [])` (`HealthKitBridge.swift:55`) |
+| HealthKit data must not be shared with third parties without permission | ✅ Centerpost **reads no HealthKit data**: `requestAuthorization(toShare: [type], read: [])` (`HealthKitBridge.swift:55`). The owner's own account shows the owner's numbers from athletedata, through jarvis, not HealthKit |
 | HealthKit data must not be written to iCloud | ✅ Nothing is written to iCloud |
 | HealthKit data must not be used for data mining | ✅ N/A — none is read |
 | Health data must not go to the AI provider | ✅ No AI call path reads `state.checkins`, `state.moodLog`, or the journal — verified across all call sites |

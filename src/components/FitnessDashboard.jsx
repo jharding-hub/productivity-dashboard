@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useWatchData } from '../watchData';
 
 // The full Personal Wellness page, opened by the arrow on the small panel
 // (docs/plans/fitness-dashboard.md). Read-only. The sums are pure functions in
@@ -74,6 +75,85 @@ function sessionName(w) {
   return w.name.replace(/^Cardio: /, '').toLowerCase() || 'cardio';
 }
 
+// ── Watch and food numbers ──
+// watch.data is undefined until they load, and always for accounts with no link:
+// then everything shows "n/a". A part that failed is null and named in `failed`.
+const DATE = { month: 'short', day: 'numeric' };
+const hours = min => Math.floor(min / 60) + 'h ' + (min % 60) + 'm';
+const count = n => n.toLocaleString();
+
+function when(ymd, today) {
+  if (ymd === today) return 'Today';
+  const p = today.split('-');
+  const y = new Date(+p[0], +p[1] - 1, +p[2] - 1);
+  const yesterday = y.getFullYear() + '-' + String(y.getMonth() + 1).padStart(2, '0') + '-' + String(y.getDate()).padStart(2, '0');
+  return ymd === yesterday ? 'Yesterday' : dayLabel(ymd, DATE);
+}
+
+// The newest reading of one number, with its day and the 30-day average.
+function latestTile(days, field, unit, today) {
+  if (!days) return {};
+  const have = days.filter(d => d[field] !== null);
+  if (!have.length) return { value: 'Not synced' };
+  const last = have[have.length - 1];
+  const avg = Math.round(have.reduce((sum, d) => sum + d[field], 0) / have.length);
+  return { value: last[field] + ' ' + unit, note: when(last.date, today) + '. 30-day average is ' + avg };
+}
+
+// A number that only means something for today, or the last day that has one.
+function todayTile(days, field, text, today, note) {
+  if (!days) return {};
+  const have = days.filter(d => d[field] !== null);
+  const last = have[have.length - 1];
+  if (last && last.date === today) return { value: text(last[field]), note };
+  return { value: 'Not synced', note: last && 'Last: ' + text(last[field]) + ', ' + dayLabel(last.date, DATE) };
+}
+
+function weightTile(data, today) {
+  if (!data || data.failed.includes('weight')) return {};
+  if (!data.weight) return { value: 'Not synced' };
+  return { value: data.weight.lb + ' lb', note: when(data.weight.date, today) };
+}
+
+function Food({ data }) {
+  if (!data || data.failed.includes('food')) return <div className="fd-tile-value is-na">{NA}</div>;
+  const f = data.food;
+  if (!f || f.calories === null) {
+    return (
+      <>
+        <div className="fd-tile-value">Nothing logged yet</div>
+        <p className="fd-note fd-food-note">Calories, protein, carbs and fat fill in here once you log in MyFitnessPal.</p>
+      </>
+    );
+  }
+  const grams = [['Protein', f.protein], ['carbs', f.carbs], ['fat', f.fat]].filter(g => g[1] !== null);
+  return (
+    <>
+      <div className="fd-tile-value">{count(f.calories)} calories</div>
+      <p className="fd-note fd-food-note">{grams.map(g => g[0] + ' ' + g[1] + ' g').join(', ')}</p>
+    </>
+  );
+}
+
+// Heart rate for each session, in the same order.
+function readHeart(sessions, watch) {
+  // An older cached sync-merge.js can lack workoutHeart.
+  if (!watch.data || typeof window.workoutHeart !== 'function') return sessions.map(() => null);
+  return window.workoutHeart(sessions, watch.data.workouts);
+}
+
+function WatchNote({ watch }) {
+  if (watch.error) return <span className="fd-note" role="status">Watch and food numbers couldn't load. Close this page and open it again to retry.</span>;
+  if (!watch.data || !watch.data.asOf) return null;
+  const at = new Date(watch.data.asOf);
+  const sameDay = at.toDateString() === new Date().toDateString();
+  return (
+    <span className="fd-note">
+      Watch data from {sameDay ? '' : at.toLocaleDateString(undefined, DATE) + ', '}{at.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
+    </span>
+  );
+}
+
 function Tile({ name, value = NA, note }) {
   return (
     <div className="fd-card fd-tile">
@@ -84,7 +164,7 @@ function Tile({ name, value = NA, note }) {
   );
 }
 
-function TodayTab() {
+function TodayTab({ watch }) {
   const today = window._woLocalDayKey();
   const workouts = readWorkouts(today);
   const sessions = workouts ? workouts.sessions : [];
@@ -92,12 +172,15 @@ function TodayTab() {
   // Check-ins are saved under todayStr(), so look them up the same way.
   const checkin = ((window.state && window.state.moodLog) || []).find(e => e.date === window.todayStr());
   const energy = checkin && ENERGY[checkin.energy];
+  const days = watch.data && watch.data.days;
+  const heart = readHeart(sessions, watch);
 
   return (
     <>
       <div className="fd-heading">
         <h2>Today</h2>
         <span className="fd-note">{dayLabel(today, { weekday: 'long', month: 'long', day: 'numeric' })}</span>
+        <WatchNote watch={watch} />
       </div>
       {plan && (
         <div className="fd-card fd-hero">
@@ -110,23 +193,23 @@ function TodayTab() {
         </div>
       )}
       <div className="fd-tiles">
-        <Tile name="Sleep" />
-        <Tile name="HRV" />
-        <Tile name="Resting heart rate" />
+        <Tile name="Sleep" {...todayTile(days, 'sleepMin', hours, today, 'Last night')} />
+        <Tile name="HRV" {...latestTile(days, 'hrv', 'ms', today)} />
+        <Tile name="Resting heart rate" {...latestTile(days, 'restingHr', 'bpm', today)} />
         <Tile name="Energy check-in" value={energy || 'Not logged today'} />
-        <Tile name="Steps" />
-        <Tile name="Active calories" />
+        <Tile name="Steps" {...todayTile(days, 'steps', count, today, 'So far today')} />
+        <Tile name="Active calories" {...todayTile(days, 'activeKcal', count, today, 'So far today')} />
         <Tile
           name="Lifting workouts this week"
           value={workouts ? workouts.days.week + ' of ' + LIFT_DAYS : NA}
           note={workouts && 'Last week: ' + workouts.days.last + ' of ' + LIFT_DAYS}
         />
-        <Tile name="Weight" />
+        <Tile name="Weight" {...weightTile(watch.data, today)} />
       </div>
       <div className="fd-pair">
         <section className="fd-card">
           <h3 className="fd-card-title">Food today</h3>
-          <div className="fd-tile-value is-na">{NA}</div>
+          <Food data={watch.data} />
         </section>
         <section className="fd-card">
           <h3 className="fd-card-title">Last three workouts</h3>
@@ -135,7 +218,7 @@ function TodayTab() {
               {sessions.slice(0, 3).map((w, i) => (
                 <li key={w.date + w.type + i}>
                   <span>{dayLabel(w.date)}, {sessionName(w)}</span>
-                  <span className="fd-note">{w.min ? w.min + ' min' : 'No length'}, average heart rate {NA}</span>
+                  <span className="fd-note">{w.min ? w.min + ' min' : 'No length'}, average heart rate {heart[i] ? heart[i].avg : NA}</span>
                 </li>
               ))}
             </ul>
@@ -159,10 +242,56 @@ function inclineAndSpeed(cardio) {
   return out.join(', ') || 'Not logged';
 }
 
-function LogTab() {
+// Average heart rate on the last nine indoor walks of 30 minutes or more, as in
+// the design. One line, a label on every point, and the same numbers for a
+// screen reader. The scale is cut to the walks shown, so it has no zero line.
+function WalkChart({ walks }) {
+  const values = walks.map(w => w.avgHr);
+  const low = Math.min(...values), span = Math.max(Math.max(...values) - low, 10);
+  const x = i => (walks.length === 1 ? 310 : 50 + i * (520 / (walks.length - 1)));
+  const y = v => 150 - ((v - low) / span) * 100;
+  const day = w => dayLabel(w.date, DATE);
+  return (
+    <div className="fd-scroll">
+      <svg className="fd-chart" viewBox="0 0 620 215" role="img"
+        aria-label={'Average heart rate on your last indoor walks: ' + walks.map(w => day(w) + ', ' + w.avgHr).join('; ')}>
+        <line x1="40" y1="182" x2="590" y2="182" className="fd-chart-axis" />
+        <polyline points={walks.map((w, i) => x(i) + ',' + y(w.avgHr)).join(' ')} className="fd-chart-line" />
+        {walks.map((w, i) => (
+          <g key={w.date + i}>
+            <title>{day(w) + ': average ' + w.avgHr + ' bpm, ' + w.min + ' min'}</title>
+            <circle cx={x(i)} cy={y(w.avgHr)} r="18" fill="transparent" />
+            <circle cx={x(i)} cy={y(w.avgHr)} r="5" className="fd-chart-dot" />
+            <text x={x(i)} y={y(w.avgHr) - 13} className="fd-chart-value">{w.avgHr}</text>
+            <text x={x(i)} y="203" className="fd-chart-day">{day(w)}</text>
+          </g>
+        ))}
+      </svg>
+    </div>
+  );
+}
+
+function WalkCard({ watch }) {
+  const all = watch.data && watch.data.workouts;
+  const walks = (all || []).filter(w => w.type === 'Walking' && w.indoor && w.min >= 30 && w.avgHr)
+    .sort((a, b) => (a.date < b.date ? -1 : 1)).slice(-9);
+  return (
+    <section className="fd-card">
+      <h3 className="fd-card-title">Average heart rate, indoor walks of 30 minutes or more</h3>
+      {!all ? <div className="fd-tile-value is-na">{NA}</div>
+        : walks.length ? <WalkChart walks={walks} />
+        : <p className="fit-empty">Indoor walks from your watch will show here.</p>}
+    </section>
+  );
+}
+
+function LogTab({ watch }) {
   const today = window._woLocalDayKey();
   const workouts = readWorkouts(today);
-  const recent = (workouts ? workouts.sessions : []).filter(w => w.type === 'cardio').slice(0, 4);
+  const sessions = workouts ? workouts.sessions : [];
+  // Matched against every session, so a second workout that day isn't missed.
+  const heart = readHeart(sessions, watch);
+  const recent = sessions.map((w, i) => ({ ...w, heart: heart[i] })).filter(w => w.type === 'cardio').slice(0, 4);
 
   return (
     <>
@@ -175,10 +304,7 @@ function LogTab() {
           Open Workout
         </button>
       )}
-      <section className="fd-card">
-        <h3 className="fd-card-title">Average heart rate</h3>
-        <div className="fd-tile-value is-na">{NA}</div>
-      </section>
+      <WalkCard watch={watch} />
       <section className="fd-card">
         <h3 className="fd-card-title">Recent cardio</h3>
         {recent.length ? (
@@ -200,8 +326,8 @@ function LogTab() {
                     <th scope="row">{dayLabel(w.date)}</th>
                     <td>{w.name.replace(/^Cardio: /, '') || 'Cardio'}</td>
                     <td>{w.min ? w.min + ' min' : 'No length'}</td>
-                    <td className="fd-note">{NA}</td>
-                    <td className="fd-note">{NA}</td>
+                    <td className={w.heart ? undefined : 'fd-note'}>{w.heart ? w.heart.avg : NA}</td>
+                    <td className={w.heart && w.heart.max ? undefined : 'fd-note'}>{(w.heart && w.heart.max) || NA}</td>
                     <td>{inclineAndSpeed(w.cardio)}</td>
                   </tr>
                 ))}
@@ -393,10 +519,15 @@ function LiftsHeadline({ lifts }) {
 
 const DAY_COUNT = 10;
 const DAY_KIND = { lift: 'Lift', cardio: 'Cardio', recovery: 'Recovery' };
-const NA_LANES = ['Steps', 'Resting heart rate', 'HRV']; // Centerpost can't read these yet
+// Watch rows: name, unit, field, and how a value reads in its bar.
+const WATCH_LANES = [
+  ['Steps', 'Thousands', 'steps', v => (v / 1000).toFixed(1)],
+  ['Resting heart rate', 'Beats a minute', 'restingHr', String],
+  ['HRV', 'Milliseconds', 'hrv', String],
+];
 
 // The last ten days. history is null until this account's workouts are loaded.
-function DayStrip({ today }) {
+function DayStrip({ today, watch }) {
   const scroller = useRef(null);
   // On a narrow screen, open on the newest days.
   useEffect(() => {
@@ -404,6 +535,7 @@ function DayStrip({ today }) {
   }, []);
   const days = window.workoutDayStrip(window._woHist, today, DAY_COUNT);
   const month = { month: 'long', day: 'numeric' };
+  const byDate = watch.data && watch.data.days && Object.fromEntries(watch.data.days.map(d => [d.date, d]));
   return (
     <section className="fd-card">
       <h3 className="fd-card-title">{dayLabel(days[0].date, month) + ' to ' + dayLabel(today, month)}</h3>
@@ -420,12 +552,29 @@ function DayStrip({ today }) {
               <th scope="row">Workout</th>
               {days.map(d => <td key={d.date} className={d.type ? 'is-on' : undefined}>{DAY_KIND[d.type]}</td>)}
             </tr>
-            {NA_LANES.map(name => (
-              <tr key={name}>
-                <th scope="row">{name}</th>
-                <td colSpan={DAY_COUNT}>{NA}</td>
-              </tr>
-            ))}
+            {WATCH_LANES.map(([name, unit, field, text]) => {
+              if (!byDate) {
+                return (
+                  <tr key={name}>
+                    <th scope="row">{name}</th>
+                    <td colSpan={DAY_COUNT}>{NA}</td>
+                  </tr>
+                );
+              }
+              const values = days.map(d => (byDate[d.date] ? byDate[d.date][field] : null));
+              const top = Math.max(...values);
+              return (
+                <tr key={name} className="fd-lane">
+                  <th scope="row">{name}<div className="fd-note">{unit}</div></th>
+                  {values.map((v, i) => (
+                    <td key={days[i].date}>
+                      {v === null ? <div className="fd-lane-none">None</div>
+                        : <div className="fd-lane-bar" style={{ height: Math.max(24, Math.round((v / top) * 70)) }}>{text(v)}</div>}
+                    </td>
+                  ))}
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
@@ -434,7 +583,7 @@ function DayStrip({ today }) {
 }
 
 // Where each lift stands after its last session. The rules are in workoutLifts.
-function PatternsTab() {
+function PatternsTab({ watch }) {
   // An older cached sync-merge.js can lack workoutLifts.
   const ready = window.WO_DAYS && window.WO_TRACKS && window.WO_EXERCISES && window.state
     && typeof window.workoutLifts === 'function' && typeof window._woEquip === 'function';
@@ -494,7 +643,7 @@ function PatternsTab() {
           </p>
         )}
       </section>
-      {loaded && typeof window.workoutDayStrip === 'function' && <DayStrip today={today} />}
+      {loaded && typeof window.workoutDayStrip === 'function' && <DayStrip today={today} watch={watch} />}
     </>
   );
 }
@@ -506,6 +655,7 @@ export default function FitnessDashboard({ open, onClose }) {
   const [_tick, setTick] = useState(0); // only forces a redraw
   const [tab, setTab] = useState('today');
   const refresh = useCallback(() => setTick(t => t + 1), []);
+  const watch = useWatchData(open);
 
   // The small panel redraws whenever workouts change, including a sync from
   // another device, and that path doesn't send centerpost-state-change. So watch
@@ -556,7 +706,7 @@ export default function FitnessDashboard({ open, onClose }) {
               </button>
             ))}
           </nav>
-          <Current refresh={refresh} />
+          <Current refresh={refresh} watch={watch} />
         </div>
       </div>
     </div>

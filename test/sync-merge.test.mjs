@@ -2096,6 +2096,22 @@ test('panels: a new one starts hidden, and an older build cannot hide it again',
     assert.deepEqual(s.map(d => d.type), ['cardio', null, null, null, null, null, 'lift', null, 'recovery', 'cardio']);
   });
 
+  test('watch heart rate: matched only when one workout of that kind is on both sides', () => {
+    const { workoutHeart } = require('../public/sync-merge.js');
+    const s = (date, type) => ({ date, type }), w = (date, type, avgHr, maxHr) => ({ date, type, avgHr, maxHr });
+    const watch = [
+      w('2026-01-01', 'FunctionalStrengthTraining', 100, 130), w('2026-01-01', 'Walking', 90, 101),
+      w('2026-01-02', 'Walking', 91, 102), w('2026-01-02', 'Cycling', 92, 103),
+      w('2026-01-03', 'TraditionalStrengthTraining', 101, null), w('2026-01-04', 'Walking', 93, 104),
+      w('2026-01-05', 'Walking', null, null), w('2026-01-06', 'Walking', 94, 105),
+    ];
+    const got = workoutHeart([s('2026-01-01', 'lift'), s('2026-01-01', 'cardio'), s('2026-01-02', 'cardio'), s('2026-01-03', 'lift'),
+      s('2026-01-04', 'recovery'), s('2026-01-05', 'cardio'), s('2026-01-06', 'cardio'), s('2026-01-06', 'recovery'), s('2026-01-07', 'lift')], watch);
+    assert.deepEqual(got, [{ avg: 100, max: 130 }, { avg: 90, max: 101 }, null, { avg: 101, max: null },
+      { avg: 93, max: 104 }, null, null, null, null]);
+    assert.deepEqual(workoutHeart([s('2026-01-01', 'lift')], null), [null]);
+  });
+
   test('results 2: sets with no tick still count once; blanks, warm-ups and undated sets do not', () => {
     const h = { items: [sets('a', '2026-01-06'), sets('b', '2026-01-06'), sets('c', '2026-01-05', [{ w: '', r: '', u: 9 }]),
       { id: 'incline_walk_a|2026-01-05', ex: 'incline_walk_a', date: '2026-01-05', minutes: '15' }, sets('d', '')], workouts: [] };

@@ -2,7 +2,7 @@
 
 **Version:** 1.1
 **Effective date:** August 7, 2026
-**Last updated:** September 20, 2026
+**Last updated:** December 28, 2026
 **Contact:** medicjth@gmail.com
 
 > **If you use Centerpost's wellness features, please also read our separate
@@ -213,6 +213,11 @@ If you use breathwork on Apple Watch and grant permission, Centerpost writes **M
 Apple Health. This is **write-only**: Centerpost requests no read access and **cannot read any of
 your Apple Health data**. What we write stays in your Apple Health store on your device. It is not
 sent to us, and it is never shared with anyone, including the AI provider.
+
+**One exception, for the owner of Centerpost only.** The owner's own account can show the owner's
+own watch and food numbers, including some from Apple Health, which the owner connected through a
+separate service, athletedata. Centerpost displays them without saving them, and they are never sent
+to the AI provider. No other account has this feature.
 
 ### 3.11 Notifications
 

@@ -208,6 +208,7 @@ matches.
 | Element | Finding | Source |
 |---|---|---|
 | HealthKit | **Write-only.** `requestAuthorization(toShare: [type], read: [])` — Mindful Minutes only. Centerpost reads no health data from Apple Health. | `HealthKitBridge.swift:55`, `:80` |
+| Owner's watch and food numbers | **Owner's account only.** jarvis reads them from athletedata (some come from Apple Health) and passes them to the Personal Wellness page. Not stored, not logged, not sent to the AI provider. | `/fitness-data`; `src/watchData.js` |
 | Health usage strings | `NSHealthShareUsageDescription`, `NSHealthUpdateUsageDescription` present and accurate | `ios/App/App/Info.plist` |
 | Face ID | `NSFaceIDUsageDescription` — journal unlock, key custody in Keychain | `Info.plist`; `legacy.js` R8 phase 2 |
 | Push notifications | **None.** Local notifications only via `UNUserNotificationCenter`. No APNS registration, **no device token collected.** | `NotificationBridge.swift:25`, `:31` |

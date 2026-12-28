@@ -34,8 +34,8 @@ Joe, 2026-12-27:
 
 Joe, 2026-12-28:
 - The "n/a" numbers are to come from athletedata: nutrition from MyFitnessPal, and
-  workouts, sleep, heart rate and HRV from Apple Watch. The link isn't planned or
-  built yet. It gets its own plan.
+  workouts, sleep, heart rate and HRV from Apple Watch. Plan and notes:
+  `docs/plans/athletedata-link.md`.
 
 Part of the approved plan:
 - The small Personal Wellness panel stays as it is, plus the arrow.
@@ -245,11 +245,10 @@ bodyweight, a hold or assisted. On a phone the row scrolls, starting at today.
 
 Check: accepting a card marks the right days and changes the Workout screen.
 
-## Later: watch and food data
-See the 2026-12-28 decision on athletedata. Not a build step yet. Centerpost reads nothing from Apple Health today, and section 3.10
-of `docs/legal/privacy-policy.md` says so. Filling the "n/a" spots needs a Worker that
-holds the athletedata key, a lock to Joe's account and new privacy wording. The key
-never goes in the web app or this repo.
+## Watch and food data
+Built 2026-12-28. See `docs/plans/athletedata-link.md`. The "n/a" column above fills in for
+Joe's account once the key is on jarvis. Step 8's protein, sleep and HRV cards can use
+the same numbers.
 
 ## Done when
 - The arrow opens the page on computer and phone, and all five tabs are there.

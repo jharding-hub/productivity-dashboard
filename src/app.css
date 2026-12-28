@@ -3345,6 +3345,19 @@ body:has(#loginGate:not(.hidden)) :is(#statusBar,#mobileTabBar,#axis-assistant-r
 .fd-strip tbody th{text-align:left;font-weight:600;}
 .fd-strip tbody td{height:38px;border-radius:4px;background:var(--border);color:var(--text-dim);}
 .fd-strip tbody td.is-on{background:var(--green);color:var(--bg);font-weight:600;}
+.fd-strip .fd-lane td{height:70px;vertical-align:bottom;background:none;}
+.fd-strip .fd-note{font-weight:400;}
+.fd-lane-bar,.fd-lane-none{display:flex;align-items:center;justify-content:center;border-radius:4px;}
+.fd-lane-bar{background:color-mix(in srgb,var(--accent) 28%,var(--surface));color:var(--text);font-weight:600;font-variant-numeric:tabular-nums;}
+.fd-lane-none{height:28px;background:var(--border);}
+.fd-food-note{margin:8px 0 0;line-height:1.5;}
+.fd-chart{display:block;width:100%;min-width:480px;max-width:760px;height:auto;}
+.fd-chart text{text-anchor:middle;font-family:inherit;}
+.fd-chart-axis{stroke:var(--border);stroke-width:1;}
+.fd-chart-line{fill:none;stroke:var(--accent);stroke-width:2;stroke-linejoin:round;stroke-linecap:round;}
+.fd-chart-dot{fill:var(--accent);stroke:var(--surface);stroke-width:2;}
+.fd-chart-value{fill:var(--text);font-size:14px;}
+.fd-chart-day{fill:var(--text-dim);font-size:13px;}
 @media(max-width:700px){.fd-strip thead td,.fd-strip tbody th{width:96px;}.fd-strip tbody td[colspan]{text-align:right;padding-right:12px;}}
 @media(max-width:700px){.fd-lifts,.fd-lifts tbody{display:block;}.fd-lifts thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);}.fd-lifts tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:2px 14px;padding:12px 0;border-top:1px solid var(--border);}.fd-lifts tbody tr:first-child{border-top:0;}.fd-lifts tbody th,.fd-lifts td{padding:0;border-top:0;}.fd-lifts tbody th{grid-column:1/-1;}.fd-lift-eq{grid-area:2/1;color:var(--text-dim);}.fd-lift-sets{grid-area:3/1;}.fd-lift-range{grid-area:4/1;color:var(--text-dim);}.fd-lift-range::before{content:'Range: ';}.fd-lift-next{grid-area:2/2/5/3;}}
 @media(max-width:600px){.fd-tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}.fd-tile{padding:14px;}.fd-tile-value{font-size:calc(20px * var(--type-scale,1));}}
