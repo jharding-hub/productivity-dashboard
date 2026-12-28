@@ -1,6 +1,6 @@
 # Workout tool and Personal Wellness panel
 
-Status: steps 1 to 9 of 10 built, 1 to 6 checked on the web (2026-12-27). Next: step 10c.
+Status: all 10 steps built (2026-12-27). Next: the larger dashboard, as its own plan (step 10).
 Still to check: start and end times at Joe's next real lifting workout (step 7),
 and Start and Finish at the next real cardio session (step 8).
 Still to check after the next web workout: an export should show it in
@@ -35,7 +35,7 @@ data, backups or keys in this file, in tests or in commits. Use made-up numbers.
 | 7 | Done button per set, start and end times | Opus 5.6, medium | Built |
 | 8 | Cardio entry | Opus 5.6, medium | Built |
 | 9 | Add the Personal Wellness panel with its Workout button | Opus 5.6, medium | Built |
-| 10 | Fill the panel with results | Opus 5.6, high | 10a and 10b built |
+| 10 | Fill the panel with results | Opus 5.6, high | Built |
 
 Still owed on step 2: after Joe's next workout on the web app, read a new export
 and confirm `completedWorkouts` holds that record.
@@ -258,7 +258,7 @@ Two parts, one commit each: 9a the panel (built), 9b the privacy page wording
 
 ## Step 10: fill the panel
 Three parts, one commit each: 10a this week and last workout (built), 10b
-strength trends (built), 10c cardio totals.
+strength trends (built), 10c cardio totals (built).
 - 10a as built: `workoutSummary()` in `public/sync-merge.js` does the counting and
   `renderFitness()` in `legacy.js` draws it. The week is Monday to Sunday. A day
   with logged sets counts as one lifting workout even if the box was never
@@ -268,6 +268,10 @@ strength trends (built), 10c cardio totals.
   the last session with the best set of the one before: most weight, then most
   reps or seconds. Assisted pull-up is reversed. Sets with no reps and undated
   sessions are left out. Today's sets wait for "Workout Completed" or the next day.
+- 10c as built: `workoutCardio()` in `public/sync-merge.js` adds up finished cardio
+  sessions for this week and the last 4 weeks, split by type. Miles are only the
+  ones typed. The incline warm-up and Hike, Yoga and Mobility are left out. Still to
+  check with Joe's first real cardio session.
 - After step 10 (Joe, 2026-12-27): a separate project builds the larger five-tab
   dashboard Joe designed in Claude, "Centerpost fitness panel options". Its sleep,
   heart rate, steps and food tiles need data Centerpost does not read today, and

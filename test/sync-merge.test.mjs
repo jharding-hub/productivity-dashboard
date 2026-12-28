@@ -2065,7 +2065,7 @@ test('panels: a new one starts hidden, and an older build cannot hide it again',
     let writes = 0, html = '';
     const box = { set innerHTML(v) { writes++; html = v; }, get innerHTML() { return html; } };
     const esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
-    const draw = (hist, ready = true) => new Function('document', 'workoutSummary', '_woHistoryCapture', '_woHist', '_woLocalDayKey', 'esc', fn + ';function _fitTrendsHtml(){return "";}renderFitness();')(
+    const draw = (hist, ready = true) => new Function('document', 'workoutSummary', '_woHistoryCapture', '_woHist', '_woLocalDayKey', 'esc', fn + ';function _fitTrendsHtml(){return "";}function _fitCardioHtml(){return "";}renderFitness();')(
       { getElementById: () => box }, workoutSummary, () => ready, hist, () => TODAY, esc);
     draw({ items: [], workouts: [] });
     assert.match(html, /will show here/);
@@ -2141,5 +2141,44 @@ test('panels: a new one starts hidden, and an older build cannot hide it again',
     assert.equal(rows(draw(items, false, many)), 5); assert.ok(draw(items, false, many).includes('Show all 7'));
     assert.equal(rows(draw(items, true, many)), 7); assert.ok(draw(items, true, many).includes('Show fewer'));
     assert.equal(draw([], false, many), '');
+  });
+}
+
+// ── Cardio totals (docs/plans/workout-tool.md, step 10c) ─────────────────
+{
+  const { workoutCardio } = require('../public/sync-merge.js');
+  const TODAY = '2026-01-28';   // a Wednesday: week from the 26th, 4 weeks from the 5th
+  let n = 0;
+  const cardio = (date, type, nums) => ({ id: 'c' + n++, type: 'cardio', workoutName: 'Cardio: ' + type, date, end: date + 'T18:00:00-05:00', cardio: { type: 'cardio_' + type, ...nums } });
+  const total = (...workouts) => workoutCardio({ items: [], workouts }, TODAY);
+
+  test('cardio 1: this week and four whole weeks, edges included', () => {
+    const t = total(cardio('2026-01-04', 'Run', { min: '99' }), cardio('2026-01-05', 'Run', { min: '20' }),
+      cardio('2026-01-25', 'Run', { min: '30' }), cardio('2026-01-26', 'Run', { min: '40' }), cardio('2026-01-29', 'Run', { min: '99' }));
+    assert.deepEqual([t.week, t.month], [{ min: 40, n: 1 }, { min: 90, n: 3 }]);
+  });
+
+  test('cardio 2: split by type, most minutes first, with typed miles only', () => {
+    const t = total(cardio('2026-01-26', 'Run', { min: '20', mi: '1.1' }), cardio('2026-01-27', 'Run', { min: '20.5', mi: '2.2' }),
+      cardio('2026-01-27', 'Walk', { min: '60', mph: '3' }));
+    assert.deepEqual(t.types, [{ name: 'Walk', min: 60, n: 1, mi: 0 }, { name: 'Run', min: 41, n: 2, mi: 3.3 }]);
+  });
+
+  test('cardio 3: lifting, recovery and bad numbers add nothing', () => {
+    const t = total({ id: 'l', type: 'lift', date: '2026-01-26', end: '2026-01-26T18:00:00-05:00' },
+      { id: 'r', type: 'recovery', date: '2026-01-26', timestamp: '2026-01-26T18:00:00Z' }, cardio('2026-01-26', 'Run', { min: 'abc', mi: '-4' }));
+    assert.deepEqual(t.month, { min: 0, n: 1 }); assert.equal(t.types[0].mi, 0);
+    assert.deepEqual(workoutCardio(null, TODAY), { week: { min: 0, n: 0 }, month: { min: 0, n: 0 }, types: [] });
+  });
+
+  test('cardio 4: the panel shows totals, or what to do when there are none', () => {
+    const src = readFileSync(new URL('../public/legacy.js', import.meta.url), 'utf8');
+    const fn = src.match(/^function _fitCardioHtml\([\s\S]*?^\}/m)[0];
+    const draw = workouts => new Function('workoutCardio', '_woHist', 'esc', fn + ';return _fitCardioHtml("' + TODAY + '");')(
+      workoutCardio, { items: [], workouts }, t => String(t).replace(/</g, '&lt;'));
+    assert.match(draw([]), /Finish a cardio session/);
+    const html = draw([cardio('2026-01-20', 'Run<', { min: '25', mi: '2' }), cardio('2026-01-21', 'Run<', { min: '25' })]);
+    for (const s of ['none yet', '50 min, 2 sessions', 'Run&lt;', '2 mi']) assert.ok(html.includes(s), s + ' in ' + html);
+    assert.match(draw([cardio('2026-01-27', 'Walk', { min: '30' })]), /30 min, 1 session</);
   });
 }

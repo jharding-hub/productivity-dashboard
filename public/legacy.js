@@ -15667,7 +15667,7 @@ function renderFitness(){
       +'<div class="fit-block"><div class="fit-label">Last workout</div>'
       +'<div class="fit-value">'+esc(last.name.replace(' -- ',', ')||'Lifting')+'</div>'
       +'<div class="fit-note">'+esc(day)+(last.min?', '+last.min+' min':'')+'</div></div>'
-      +_fitTrendsHtml(_woLocalDayKey());
+      +_fitTrendsHtml(_woLocalDayKey())+_fitCardioHtml(_woLocalDayKey());
   }
   if(box._fitHtml===html)return;
   box._fitHtml=html;
@@ -15699,6 +15699,19 @@ function _fitTrendsHtml(today){
         +'<div class="fit-note">'+_fitSetText(t.ex,t.now)+(t.was?', was '+_fitSetText(t.ex,t.was):'')+'</div></div>';
     }).join('')
     +(all.length>5?'<button type="button" class="btn fit-more-btn" aria-expanded="'+_fitAll+'" onclick="fitToggleAll()">'+(_fitAll?'Show fewer':'Show all '+all.length)+'</button>':'')
+    +'</div>';
+}
+function _fitCardioHtml(today){
+  if(typeof workoutCardio!=='function')return '';   // older cached sync-merge.js
+  var c=workoutCardio(_woHist,today);
+  var sum=function(x){return x.min+' min, '+x.n+' session'+(x.n===1?'':'s');};
+  var row=function(name,text){return '<div class="fit-trend"><div class="fit-trend-top"><span>'+esc(name)+'</span></div><div class="fit-note">'+text+'</div></div>';};
+  return '<div class="fit-block"><div class="fit-label">Cardio</div>'
+    +(c.month.n
+      ?row('This week',c.week.n?sum(c.week):'none yet')+row('Last 4 weeks',sum(c.month))
+        +'<div class="fit-label">Last 4 weeks by type</div>'
+        +c.types.map(function(t){return row(t.name,sum(t)+(t.mi?', '+t.mi+' mi':''));}).join('')
+      :'<p class="fit-empty">Finish a cardio session and your totals will show here.</p>')
     +'</div>';
 }
 // Returns true only when the cloud copy was read and is up to date.

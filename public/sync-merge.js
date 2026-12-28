@@ -494,7 +494,8 @@ function workoutSessions(history){
     var min = r.start && r.end ? Math.round((Date.parse(r.end) - Date.parse(r.start)) / 60000) : 0;
     if(type === 'cardio' && r.cardio && +r.cardio.min > 0) min = Math.round(+r.cardio.min);
     if(type === 'lift') lifted[date] = true;
-    out.push({ date: date, at: at, type: type, name: String(r.workoutName || ''), min: min > 0 ? min : 0 });
+    out.push({ date: date, at: at, type: type, name: String(r.workoutName || ''), min: min > 0 ? min : 0,
+               cardio: type === 'cardio' && r.cardio || null });
   });
   var setDays = Object.create(null);
   ((history && history.items) || []).forEach(function(r){
@@ -512,13 +513,39 @@ function workoutSessions(history){
 // { week:{total,lift,cardio,recovery}, last } for the Monday-to-Sunday week that
 // holds today (YYYY-MM-DD, local). last is null when there is no workout yet.
 function workoutSummary(history, today){
-  var p = today.split('-'), d = new Date(+p[0], +p[1]-1, +p[2]);
-  d.setDate(d.getDate() - (d.getDay() + 6) % 7);
-  var monday = d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  var monday = _woMonday(today, 0);
   var all = workoutSessions(history).filter(function(w){ return w.date <= today; });
   var week = { total: 0, lift: 0, cardio: 0, recovery: 0 };
   all.forEach(function(w){ if(w.date >= monday){ week.total++; week[w.type]++; } });
   return { week: week, last: all[0] || null };
+}
+
+// The Monday of the week holding today, or of the week that many weeks earlier.
+function _woMonday(today, weeksBack){
+  var p = today.split('-'), d = new Date(+p[0], +p[1]-1, +p[2]);
+  d.setDate(d.getDate() - (d.getDay() + 6) % 7 - 7 * weeksBack);
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+}
+
+// Cardio totals from finished sessions: this week, and the last 4 weeks (this one
+// and the three before, Monday to Sunday), also split by type, most minutes first.
+// mi is only what was typed. It is never worked out from speed.
+// Returns { week:{min,n}, month:{min,n}, types:[{ name, min, n, mi }] }.
+function workoutCardio(history, today){
+  var monday = _woMonday(today, 0), from = _woMonday(today, 3);
+  var week = { min: 0, n: 0 }, month = { min: 0, n: 0 }, types = Object.create(null);
+  workoutSessions({ workouts: history && history.workouts }).forEach(function(w){
+    if(!w.cardio || w.date < from || w.date > today) return;
+    var min = Math.max(0, +w.cardio.min || 0), id = String(w.cardio.type || w.name);
+    var t = types[id] = types[id] || { name: w.name.replace(/^Cardio: /, ''), min: 0, n: 0, mi: 0 };
+    [month, t].concat(w.date >= monday ? [week] : []).forEach(function(x){ x.min += min; x.n++; });
+    t.mi += Math.max(0, +w.cardio.mi || 0);
+  });
+  var list = Object.keys(types).map(function(id){ return types[id]; });
+  [week, month].concat(list).forEach(function(x){ x.min = Math.round(x.min); });
+  list.forEach(function(t){ t.mi = Math.round(t.mi * 10) / 10; });
+  list.sort(function(a,b){ return b.min - a.min || (a.name < b.name ? -1 : 1); });
+  return { week: week, month: month, types: list };
 }
 
 // Strength trends: each exercise's best set in its last session against its best
@@ -668,7 +695,7 @@ function reconcileLifetimeCounter(inMemory, loadedValue, arrayFloor){
 // there; under Node's CommonJS loader it exposes the pure functions for
 // test/sync-merge.test.mjs.
 if(typeof module!=='undefined' && module.exports){
-  module.exports = { workoutHistoryImportable, workoutHistoryFromLog, mergeWorkoutHistory, sameWorkoutHistory, workoutHistoryCount, workoutSessions, workoutSummary, workoutTrends, mergeWorkoutLog, _syncItemTime, mergeById, mergeTombstones, _dropTombstoned, mergeProjects, reconcileSync, reconcileLifetimeCounter, mergeDeviceHeartbeats, DEVICE_HEARTBEAT_MAX, SYNC_ACTIVE_ARRAYS, SYNC_UNION_ARRAYS,
+  module.exports = { workoutHistoryImportable, workoutHistoryFromLog, mergeWorkoutHistory, sameWorkoutHistory, workoutHistoryCount, workoutSessions, workoutSummary, workoutTrends, workoutCardio, mergeWorkoutLog, _syncItemTime, mergeById, mergeTombstones, _dropTombstoned, mergeProjects, reconcileSync, reconcileLifetimeCounter, mergeDeviceHeartbeats, DEVICE_HEARTBEAT_MAX, SYNC_ACTIVE_ARRAYS, SYNC_UNION_ARRAYS,
                      mergeTombstoneFloor, isStaleForFloor, SYNC_VERSION, TOMBSTONE_STALE_MARGIN_MS,
                      pruneAllowed, pruneTombstones, TOMBSTONE_MAX_AGE_MS, DEVICE_IGNORE_STALE_DAYS };
 }
