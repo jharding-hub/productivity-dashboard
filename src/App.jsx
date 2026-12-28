@@ -22,6 +22,7 @@ import LandingLogin from './components/LandingLogin';
 import StatusBar from './components/StatusBar';
 import ProjectDashboard from './components/ProjectDashboard';
 import FitnessDashboard from './components/FitnessDashboard';
+import { markLegacyLoaded, markLegacyFailed } from './legacyReady';
 
 let legacyLoaded = false;
 
@@ -80,6 +81,7 @@ export default function App() {
     // helpers legacy.js cannot start anyway, so leave it to the reload.
     if (!helpersLoaded()) {
       console.warn('Centerpost: helper scripts did not load, not starting legacy.js');
+      markLegacyFailed(new Error('legacy.js skipped: helper scripts did not load'));
       return;
     }
 
@@ -111,7 +113,10 @@ export default function App() {
         setInitialProjectId(pid || null);
         setProjectDashboardOpen(true);
       };
+      // Runs any landing-page click that came in before legacy.js was ready.
+      markLegacyLoaded();
     };
+    script.onerror = () => markLegacyFailed(new Error('Could not load ' + script.src));
     document.body.appendChild(script);
   }, []);
 

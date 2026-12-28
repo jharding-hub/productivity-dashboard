@@ -1,3 +1,5 @@
+import { callLegacy } from '../legacyReady';
+
 export default function LandingLogin() {
   // R6: native first-run. The marketing page (hero/mockup/features/story) is
   // built for centerpost.app web traffic -- on the native app there's no one
@@ -25,8 +27,8 @@ export default function LandingLogin() {
                     Any real opening of signup (waitlist or open) is
                     deliberately separate, larger work -- this is the
                     honesty fix only. */}
-                <button className="landing-cta-primary" onClick={() => window.showSignupPanel()}>Create Account — Free <span aria-hidden="true">&rarr;</span></button>
-                <button className="landing-cta-tertiary" onClick={() => window.showSigninPanel()}>I have an account</button>
+                <button className="landing-cta-primary" onClick={() => callLegacy('showSignupPanel')}>Create Account — Free <span aria-hidden="true">&rarr;</span></button>
+                <button className="landing-cta-tertiary" onClick={() => callLegacy('showSigninPanel')}>I have an account</button>
               </div>
               <div className="landing-invite-note" style={{ fontSize: 12, color: 'var(--text-faint,#888)', marginTop: 6 }}>Invite code required right now — ask a current member.</div>
               {/* Pre-App-Store pass: no "free during beta" promise here — tier
@@ -180,8 +182,8 @@ export default function LandingLogin() {
             <h2>Ready to get organized?</h2>
             <p>One account works on any device. Your data stays yours.</p>
             <div style={{ display: 'flex', gap: 12, justifyContent: 'center', flexWrap: 'wrap' }}>
-              <button className="landing-cta-primary" onClick={() => window.showSignupPanel()}>Create Account <span aria-hidden="true">&rarr;</span></button>
-              <button className="landing-cta-tertiary" onClick={() => window.showSigninPanel()}>I have an account</button>
+              <button className="landing-cta-primary" onClick={() => callLegacy('showSignupPanel')}>Create Account <span aria-hidden="true">&rarr;</span></button>
+              <button className="landing-cta-tertiary" onClick={() => callLegacy('showSigninPanel')}>I have an account</button>
             </div>
           </section>
       </main>
@@ -209,8 +211,8 @@ export default function LandingLogin() {
               {!isNative && <a href="/terms" className="landing-footer-link">Terms of Service</a>}
               {!isNative && <a href="/ai" className="landing-footer-link">AI Transparency</a>}
               {!isNative && <a href="/disclaimer" className="landing-footer-link">Medical &amp; Crisis Disclaimer</a>}
-              <a className="landing-footer-link" onClick={() => window.showSigninPanel()}>Sign In</a>
-              <a className="landing-footer-link" onClick={() => window.showSignupPanel()}>Sign Up</a>
+              <a className="landing-footer-link" onClick={() => callLegacy('showSigninPanel')}>Sign In</a>
+              <a className="landing-footer-link" onClick={() => callLegacy('showSignupPanel')}>Sign Up</a>
             </div>
           </footer>
     </>
@@ -237,8 +239,8 @@ export default function LandingLogin() {
             <div className="landing-native-brand">
               <div className="landing-logo"><span className="logo-dot"></span> Centerpost</div>
               <div className="landing-native-cta-row">
-                <button className="landing-signin-btn" onClick={() => window.showSigninPanel()}>Sign In</button>
-                <button className="landing-signup-btn" onClick={() => window.showSignupPanel()}>Sign Up</button>
+                <button className="landing-signin-btn" onClick={() => callLegacy('showSigninPanel')}>Sign In</button>
+                <button className="landing-signup-btn" onClick={() => callLegacy('showSignupPanel')}>Sign Up</button>
               </div>
               <div id="nativeMoreContent" className="landing-native-more open">
                 {marketingBody}
@@ -257,8 +259,8 @@ export default function LandingLogin() {
               <nav className="landing-nav">
                 <div className="landing-logo"><span className="logo-dot"></span> Centerpost</div>
                 <div className="landing-nav-right">
-                  <button className="landing-signin-btn" onClick={() => window.showSigninPanel()}>Sign In</button>
-                  <button className="landing-signup-btn" onClick={() => window.showSignupPanel()}>Sign Up</button>
+                  <button className="landing-signin-btn" onClick={() => callLegacy('showSigninPanel')}>Sign In</button>
+                  <button className="landing-signup-btn" onClick={() => callLegacy('showSignupPanel')}>Sign Up</button>
                 </div>
               </nav>
 
@@ -293,7 +295,7 @@ export default function LandingLogin() {
                 stage's security audit found it was a working invite-gate
                 bypass -- see the retired doSetup() in legacy.js for the full
                 trace and why it was removed rather than gated. */}
-            <div className="signin-switch">Don't have an account? <a onClick={() => { window.hideSigninPanel(); window.showSignupPanel(); }}>Sign up free</a></div>
+            <div className="signin-switch">Don't have an account? <a onClick={() => { window.hideSigninPanel(); callLegacy('showSignupPanel'); }}>Sign up free</a></div>
           </div>
         </div>
       </div>
@@ -325,7 +327,7 @@ export default function LandingLogin() {
               </div>
               <div id="waitlistMsg" style={{ fontSize: 11, color: 'var(--text-dim)', marginTop: 8, minHeight: 14, lineHeight: 1.5 }}></div>
             </div>
-            <div className="signin-switch">Already have an account? <a onClick={() => { window.hideSignupPanel(); window.showSigninPanel(); }}>Sign in</a></div>
+            <div className="signin-switch">Already have an account? <a onClick={() => { window.hideSignupPanel(); callLegacy('showSigninPanel'); }}>Sign in</a></div>
           </div>
         </div>
       </div>
