@@ -2007,3 +2007,73 @@ test('panels: a new one starts hidden, and an older build cannot hide it again',
   }
   assert.ok(ids('ALL_PANELS').includes('fitness'));
 });
+
+// ── Personal Wellness results (docs/plans/workout-tool.md, step 10a) ─────
+{
+  const { workoutSummary, workoutSessions } = require('../public/sync-merge.js');
+  // 2026-01-07 is a Wednesday. Its week runs from Monday the 5th to Sunday the 11th.
+  const TODAY = '2026-01-07';
+  const sets = (ex, date, s = [{ w: '10', r: '5' }]) => ({ id: ex + '|' + date, ex, date, sets: s });
+  const lift = (date, extra = {}) => ({ id: 'l' + date, type: 'lift', workoutName: 'Day A', date, end: date + 'T18:00:00-05:00', ...extra });
+
+  test('results 1: a ticked box and logged sets on one day are one workout', () => {
+    const h = { items: [sets('a', '2026-01-05'), sets('b', '2026-01-05')], workouts: [lift('2026-01-05')] };
+    assert.deepEqual(workoutSummary(h, TODAY).week, { total: 1, lift: 1, cardio: 0, recovery: 0 });
+  });
+
+  test('results 2: sets with no tick still count once; blanks, warm-ups and undated sets do not', () => {
+    const h = { items: [sets('a', '2026-01-06'), sets('b', '2026-01-06'), sets('c', '2026-01-05', [{ w: '', r: '', u: 9 }]),
+      { id: 'incline_walk_a|2026-01-05', ex: 'incline_walk_a', date: '2026-01-05', minutes: '15' }, sets('d', '')], workouts: [] };
+    const s = workoutSummary(h, TODAY);
+    assert.equal(s.week.total, 1);
+    assert.deepEqual([s.last.date, s.last.type, s.last.min], ['2026-01-06', 'lift', 0]);
+  });
+
+  test('results 3: the week is Monday to Sunday, also on a Sunday and a Monday', () => {
+    const h = { items: ['2026-01-04', '2026-01-05', '2026-01-11', '2026-01-12'].map(d => sets('a', d)), workouts: [] };
+    assert.equal(workoutSummary(h, TODAY).week.total, 1);          // the 11th is still ahead
+    assert.equal(workoutSummary(h, '2026-01-11').week.total, 2);
+    assert.equal(workoutSummary(h, '2026-01-12').week.total, 1);
+  });
+
+  test('results 4: cardio and recovery count beside lifting, and the last one wins', () => {
+    const h = { items: [sets('a', '2026-01-06')], workouts: [
+      { id: 'c', type: 'cardio', workoutName: 'Cardio: Running', date: '2026-01-06', end: '2026-01-06T20:00:00-05:00', cardio: { type: 'cardio_run', min: '25' } },
+      { id: 'r', type: 'recovery', workoutName: 'Rest', date: '2026-01-05', timestamp: '2026-01-05T17:00:00Z' }] };
+    const s = workoutSummary(h, TODAY);
+    assert.deepEqual(s.week, { total: 3, lift: 1, cardio: 1, recovery: 1 });
+    assert.deepEqual([s.last.name, s.last.min], ['Cardio: Running', 25]);
+  });
+
+  test('results 5: length needs a start and an end, and an old UTC day is corrected', () => {
+    const timed = lift('2026-01-06', { start: '2026-01-06T17:10:00-05:00' });
+    assert.equal(workoutSessions({ workouts: [timed] })[0].min, 50);
+    assert.equal(workoutSessions({ workouts: [lift('2026-01-06')] })[0].min, 0);
+    // 9 PM on the 5th in New York, saved as the 6th by a build from before 7b.
+    const old = { id: 'o', type: 'lift', date: '2026-01-06', timestamp: '2026-01-06T02:00:00Z' };
+    const all = workoutSessions({ items: [sets('a', '2026-01-05')], workouts: [old] });
+    assert.deepEqual(all.map(w => w.date), ['2026-01-05']);
+  });
+
+  test('results 6: an empty history is safe', () => {
+    for (const h of [null, {}, { items: [], workouts: [] }]) assert.deepEqual(workoutSummary(h, TODAY), { week: { total: 0, lift: 0, cardio: 0, recovery: 0 }, last: null });
+  });
+
+  test('results 7: the panel draws the week and last workout, escaped, and skips a redraw', () => {
+    const src = readFileSync(new URL('../public/legacy.js', import.meta.url), 'utf8');
+    const fn = src.match(/^function renderFitness\(\)\{[\s\S]*?^\}/m)[0];
+    let writes = 0, html = '';
+    const box = { set innerHTML(v) { writes++; html = v; }, get innerHTML() { return html; } };
+    const esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    const draw = (hist, ready = true) => new Function('document', 'workoutSummary', '_woHistoryCapture', '_woHist', '_woLocalDayKey', 'esc', fn + ';renderFitness();')(
+      { getElementById: () => box }, workoutSummary, () => ready, hist, () => TODAY, esc);
+    draw({ items: [], workouts: [] });
+    assert.match(html, /will show here/);
+    const h = { items: [sets('a', '2026-01-05')], workouts: [lift('2026-01-06', { workoutName: 'Day <b>', start: '2026-01-06T17:10:00-05:00' })] };
+    draw(h); draw(h);
+    assert.equal(writes, 2, 'same results are not drawn twice');
+    assert.match(html, /2 workouts</); assert.match(html, /2 lifting</); assert.match(html, /Day &lt;b>/); assert.match(html, /, 50 min</);
+    draw({ items: [], workouts: [] }, false);
+    assert.equal(writes, 2, 'nothing is drawn while another account is loading');
+  });
+}

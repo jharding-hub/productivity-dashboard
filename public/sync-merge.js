@@ -471,6 +471,56 @@ function workoutHistoryCount(h){
   }).length;
 }
 
+// ── Workout results (docs/plans/workout-tool.md, step 10) ─────────────────
+// Read-only sums over the history, for the Personal Wellness panel.
+//
+// Every workout as { date, at, type:'lift'|'cardio'|'recovery', name, min },
+// newest first. A day with logged sets and no completed lifting record is still
+// one lifting workout: sync emptied the completed list until 2026-12-27, and the
+// checkbox can be forgotten. The incline warm-up alone is not a workout.
+// at = when it finished, for sorting within a day. min = length, 0 when unknown.
+function workoutSessions(history){
+  var out = [], lifted = Object.create(null);
+  function day(d){
+    return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  }
+  ((history && history.workouts) || []).forEach(function(r){
+    if(!r) return;
+    var at = Date.parse(r.end || r.timestamp || '') || 0;
+    // Records with no end can carry the UTC day as date, so use the timestamp.
+    var date = !r.end && at ? day(new Date(at)) : r.date;
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) return;
+    var type = r.type === 'cardio' || r.type === 'recovery' ? r.type : 'lift';
+    var min = r.start && r.end ? Math.round((Date.parse(r.end) - Date.parse(r.start)) / 60000) : 0;
+    if(type === 'cardio' && r.cardio && +r.cardio.min > 0) min = Math.round(+r.cardio.min);
+    if(type === 'lift') lifted[date] = true;
+    out.push({ date: date, at: at, type: type, name: String(r.workoutName || ''), min: min > 0 ? min : 0 });
+  });
+  var setDays = Object.create(null);
+  ((history && history.items) || []).forEach(function(r){
+    if(!r || !/^\d{4}-\d{2}-\d{2}$/.test(r.date || '') || lifted[r.date] || !Array.isArray(r.sets)) return;
+    r.sets.forEach(function(s){
+      if(_woSetFilled(s)) setDays[r.date] = Math.max(setDays[r.date] || 0, s.u || 0);
+    });
+  });
+  Object.keys(setDays).forEach(function(d){
+    out.push({ date: d, at: setDays[d], type: 'lift', name: '', min: 0 });
+  });
+  return out.sort(function(a,b){ return a.date !== b.date ? (a.date < b.date ? 1 : -1) : b.at - a.at; });
+}
+
+// { week:{total,lift,cardio,recovery}, last } for the Monday-to-Sunday week that
+// holds today (YYYY-MM-DD, local). last is null when there is no workout yet.
+function workoutSummary(history, today){
+  var p = today.split('-'), d = new Date(+p[0], +p[1]-1, +p[2]);
+  d.setDate(d.getDate() - (d.getDay() + 6) % 7);
+  var monday = d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  var all = workoutSessions(history).filter(function(w){ return w.date <= today; });
+  var week = { total: 0, lift: 0, cardio: 0, recovery: 0 };
+  all.forEach(function(w){ if(w.date >= monday){ week.total++; week[w.type]++; } });
+  return { week: week, last: all[0] || null };
+}
+
 // Reconcile a local state snapshot against a cloud snapshot. Returns ONLY the
 // fields it owns (the synced arrays + both merged tombstone maps) for the
 // caller to Object.assign onto state. Pure — never mutates its inputs.
@@ -575,7 +625,7 @@ function reconcileLifetimeCounter(inMemory, loadedValue, arrayFloor){
 // there; under Node's CommonJS loader it exposes the pure functions for
 // test/sync-merge.test.mjs.
 if(typeof module!=='undefined' && module.exports){
-  module.exports = { workoutHistoryImportable, workoutHistoryFromLog, mergeWorkoutHistory, sameWorkoutHistory, workoutHistoryCount, mergeWorkoutLog, _syncItemTime, mergeById, mergeTombstones, _dropTombstoned, mergeProjects, reconcileSync, reconcileLifetimeCounter, mergeDeviceHeartbeats, DEVICE_HEARTBEAT_MAX, SYNC_ACTIVE_ARRAYS, SYNC_UNION_ARRAYS,
+  module.exports = { workoutHistoryImportable, workoutHistoryFromLog, mergeWorkoutHistory, sameWorkoutHistory, workoutHistoryCount, workoutSessions, workoutSummary, mergeWorkoutLog, _syncItemTime, mergeById, mergeTombstones, _dropTombstoned, mergeProjects, reconcileSync, reconcileLifetimeCounter, mergeDeviceHeartbeats, DEVICE_HEARTBEAT_MAX, SYNC_ACTIVE_ARRAYS, SYNC_UNION_ARRAYS,
                      mergeTombstoneFloor, isStaleForFloor, SYNC_VERSION, TOMBSTONE_STALE_MARGIN_MS,
                      pruneAllowed, pruneTombstones, TOMBSTONE_MAX_AGE_MS, DEVICE_IGNORE_STALE_DAYS };
 }

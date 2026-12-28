@@ -2278,6 +2278,7 @@ function startRealtimeSync(){
         try{ _adoptRemoteTimerIfNeeded(cloud.focusTimer); }catch(e){}
       }
       renderProjects();renderReminders();renderThoughts();renderNotes();renderRoutines();renderTaskList();renderTimeline();
+      if(typeof renderFitness==='function')renderFitness();
       applyPanelVisibility();
       showStateAdvice();updateWellnessVisibility();
       // 2026-09-26: a change made on ANOTHER device (the Mac) lands here and
@@ -15647,9 +15648,34 @@ function _woHistoryCapture(){
   }
   return true;
 }
+// -- Personal Wellness results (step 10) --------------------------------------
+// Read-only: draws #fitnessResults from the history. The sums are pure functions
+// in sync-merge.js. Safe to call at any time; unchanged results are not redrawn.
+function renderFitness(){
+  var box=document.getElementById('fitnessResults');
+  if(!box||typeof workoutSummary!=='function'||!_woHistoryCapture())return;
+  var s=workoutSummary(_woHist,_woLocalDayKey()),w=s.week,last=s.last,html;
+  if(!last)html='<p class="fit-empty">Your workout results will show here.</p>';
+  else{
+    var split=[[w.lift,'lifting'],[w.cardio,'cardio'],[w.recovery,'recovery']]
+      .filter(function(x){return x[0];}).map(function(x){return x[0]+' '+x[1];}).join(', ');
+    var p=last.date.split('-');
+    var day=new Date(+p[0],+p[1]-1,+p[2]).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'});
+    html='<div class="fit-block"><div class="fit-label">This week</div>'
+      +'<div class="fit-value">'+(w.total?w.total+' workout'+(w.total===1?'':'s'):'No workouts yet')+'</div>'
+      +(split?'<div class="fit-note">'+split+'</div>':'')+'</div>'
+      +'<div class="fit-block"><div class="fit-label">Last workout</div>'
+      +'<div class="fit-value">'+esc(last.name.replace(' -- ',', ')||'Lifting')+'</div>'
+      +'<div class="fit-note">'+esc(day)+(last.min?', '+last.min+' min':'')+'</div></div>';
+  }
+  if(box._fitHtml===html)return;
+  box._fitHtml=html;
+  box.innerHTML=html;
+}
 // Returns true only when the cloud copy was read and is up to date.
 async function _syncWorkoutHistory(){
   if(!_woHistoryCapture())return false;
+  if(typeof renderFitness==='function')renderFitness();
   if(!firebaseReady||!db||!currentUser)return false;
   var uid=_woHist.uid;
   try{
@@ -15673,6 +15699,7 @@ async function _syncWorkoutHistory(){
     var next=mergeWorkoutHistory(_woHist,merged,true);
     _woHist.items=next.items;_woHist.workouts=next.workouts;
     _woHistoryMirror();
+    if(typeof renderFitness==='function')renderFitness();
     var kb=_woHistoryKB();
     if(kb>WORKOUT_HISTORY_WARN_KB&&!_woHistWarned){
       _woHistWarned=true;
@@ -15956,6 +15983,7 @@ function _woAddCompleted(record){
   save();
   _woHistoryTouch();
   updateCompletedWorkoutsCounter();
+  if(typeof renderFitness==='function')renderFitness();
 }
 
 function updateCompletedWorkoutsCounter(){
@@ -17814,6 +17842,7 @@ function _dayRolloverTick(){
   try { if(typeof _sweepPastReminders==='function')_sweepPastReminders(); } catch(e){}
   try { if(typeof _sweepMissedRepeats==='function')_sweepMissedRepeats(); } catch(e){}
   try { if(typeof _updateWidgetSnapshot==='function')_updateWidgetSnapshot(); } catch(e){}
+  try { if(typeof renderFitness==='function')renderFitness(); } catch(e){}   // a new week starts at midnight
 }
 _dayRolloverTick();
 setInterval(_dayRolloverTick,60000);

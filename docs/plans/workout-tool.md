@@ -1,6 +1,6 @@
 # Workout tool and Personal Wellness panel
 
-Status: steps 1 to 9 of 10 built, 1 to 6 checked on the web (2026-12-27). Next: step 10.
+Status: steps 1 to 9 of 10 built, 1 to 6 checked on the web (2026-12-27). Next: step 10b.
 Still to check: start and end times at Joe's next real lifting workout (step 7),
 and Start and Finish at the next real cardio session (step 8).
 Still to check after the next web workout: an export should show it in
@@ -35,7 +35,7 @@ data, backups or keys in this file, in tests or in commits. Use made-up numbers.
 | 7 | Done button per set, start and end times | Opus 5.6, medium | Built |
 | 8 | Cardio entry | Opus 5.6, medium | Built |
 | 9 | Add the Personal Wellness panel with its Workout button | Opus 5.6, medium | Built |
-| 10 | Fill the panel with results | Opus 5.6, high | |
+| 10 | Fill the panel with results | Opus 5.6, high | 10a built |
 
 Still owed on step 2: after Joe's next workout on the web app, read a new export
 and confirm `completedWorkouts` holds that record.
@@ -257,8 +257,17 @@ Two parts, one commit each: 9a the panel (built), 9b the privacy page wording
 - New panels start hidden. Joe turns it on in Settings.
 
 ## Step 10: fill the panel
-Suggested start: workouts this week, last workout, strength trends (lower is
-better for assisted pull-up) and cardio totals. Joe chooses what goes in.
+Three parts, one commit each: 10a this week and last workout (built), 10b
+strength trends (lower is better for assisted pull-up), 10c cardio totals.
+- 10a as built: `workoutSummary()` in `public/sync-merge.js` does the counting and
+  `renderFitness()` in `legacy.js` draws it. The week is Monday to Sunday. A day
+  with logged sets counts as one lifting workout even if the box was never
+  ticked. The incline warm-up alone does not count. Length shows only when it was
+  saved. It reads the history and saves nothing new.
+- After step 10 (Joe, 2026-12-27): a separate project builds the larger five-tab
+  dashboard Joe designed in Claude, "Centerpost fitness panel options". Its sleep,
+  heart rate, steps and food tiles need data Centerpost does not read today, and
+  the privacy policy says it reads nothing from Apple Health.
 
 ## Done when
 - Every exercise shows its own name, equipment and "Last time" numbers, matching
