@@ -2086,6 +2086,16 @@ test('panels: a new one starts hidden, and an older build cannot hide it again',
     assert.deepEqual(workoutSummary(h, TODAY).week, { total: 1, lift: 1, cardio: 0, recovery: 0 });
   });
 
+  test('day strip: ten days ending today, lifting before cardio before recovery', () => {
+    const { workoutDayStrip } = require('../public/sync-merge.js');
+    const rec = (date, type) => ({ id: type + date, type, date, end: date + 'T12:00:00-05:00' });
+    const h = { items: [sets('a', '2026-01-04')], workouts: [rec('2026-01-04', 'cardio'), rec('2026-01-07', 'recovery'),
+      rec('2026-01-07', 'cardio'), rec('2026-01-06', 'recovery'), rec('2025-12-28', 'cardio'), rec('2025-12-29', 'cardio'), rec('2026-01-08', 'cardio')] };
+    const s = workoutDayStrip(h, TODAY, 10);
+    assert.deepEqual([s.length, s[0].date, s[9].date], [10, '2025-12-29', TODAY]);
+    assert.deepEqual(s.map(d => d.type), ['cardio', null, null, null, null, null, 'lift', null, 'recovery', 'cardio']);
+  });
+
   test('results 2: sets with no tick still count once; blanks, warm-ups and undated sets do not', () => {
     const h = { items: [sets('a', '2026-01-06'), sets('b', '2026-01-06'), sets('c', '2026-01-05', [{ w: '', r: '', u: 9 }]),
       { id: 'incline_walk_a|2026-01-05', ex: 'incline_walk_a', date: '2026-01-05', minutes: '15' }, sets('d', '')], workouts: [] };

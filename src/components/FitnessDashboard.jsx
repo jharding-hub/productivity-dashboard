@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 // The full Personal Wellness page, opened by the arrow on the small panel
 // (docs/plans/fitness-dashboard.md). Read-only. The sums are pure functions in
@@ -358,6 +358,81 @@ function stepText({ step, eq, help, timed }) {
   }
 }
 
+// "A", "A and B", "A, B and C".
+function joinNames(names) {
+  return names.length < 2 ? names.join('') : names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1];
+}
+
+// Which lifts are ready, then how many fell short.
+function LiftsHeadline({ lifts }) {
+  const rated = lifts.filter(l => l.status);
+  if (!rated.length) return null;
+  const ready = rated.filter(l => l.status === 'ready');
+  const short = rated.filter(l => l.status === 'short').length;
+  // Bodyweight moves, holds and assisted pull-ups step up without adding weight.
+  const what = ready.every(l => l.step.do === 'heavier') ? 'for more weight' : 'to step up';
+  const names = joinNames(ready.map((l, i) => {
+    const name = window.WO_EXERCISES[l.ex].name;
+    return i ? name.charAt(0).toLowerCase() + name.slice(1) : name;
+  }));
+  return (
+    <div className="fd-card">
+      <div className="fd-headline">
+        {ready.length ? names + (ready.length === 1 ? ' is' : ' are') + ' ready ' + what + '.' : 'No lift is ready to step up yet.'}
+      </div>
+      {short > 0 && (
+        <p className="fd-note fd-headline-note">
+          {short} of your {rated.length} {rated.length === 1 ? 'lift' : 'lifts'} fell short of the rep range on the last set.
+          For those, get the reps before you add weight.
+          {rated.some(l => l.help) && ' On assisted pull-ups, a lower number means progress.'}
+        </p>
+      )}
+    </div>
+  );
+}
+
+const DAY_COUNT = 10;
+const DAY_KIND = { lift: 'Lift', cardio: 'Cardio', recovery: 'Recovery' };
+const NA_LANES = ['Steps', 'Resting heart rate', 'HRV']; // Centerpost can't read these yet
+
+// The last ten days. history is null until this account's workouts are loaded.
+function DayStrip({ today }) {
+  const scroller = useRef(null);
+  // On a narrow screen, open on the newest days.
+  useEffect(() => {
+    if (scroller.current) scroller.current.scrollLeft = scroller.current.scrollWidth;
+  }, []);
+  const days = window.workoutDayStrip(window._woHist, today, DAY_COUNT);
+  const month = { month: 'long', day: 'numeric' };
+  return (
+    <section className="fd-card">
+      <h3 className="fd-card-title">{dayLabel(days[0].date, month) + ' to ' + dayLabel(today, month)}</h3>
+      <div className="fd-scroll" ref={scroller}>
+        <table className="fd-strip">
+          <thead>
+            <tr>
+              <td />
+              {days.map(d => <th key={d.date} scope="col">{dayLabel(d.date, { weekday: 'short', day: 'numeric' })}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Workout</th>
+              {days.map(d => <td key={d.date} className={d.type ? 'is-on' : undefined}>{DAY_KIND[d.type]}</td>)}
+            </tr>
+            {NA_LANES.map(name => (
+              <tr key={name}>
+                <th scope="row">{name}</th>
+                <td colSpan={DAY_COUNT}>{NA}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
 // Where each lift stands after its last session. The rules are in workoutLifts.
 function PatternsTab() {
   // An older cached sync-merge.js can lack workoutLifts.
@@ -375,6 +450,7 @@ function PatternsTab() {
         <h2>Patterns</h2>
         <span className="fd-note">Your last logged workouts</span>
       </div>
+      <LiftsHeadline lifts={lifts} />
       <section className="fd-card">
         <h3 className="fd-card-title">Where each lift stands</h3>
         {lifts.length ? (
@@ -418,6 +494,7 @@ function PatternsTab() {
           </p>
         )}
       </section>
+      {loaded && typeof window.workoutDayStrip === 'function' && <DayStrip today={today} />}
     </>
   );
 }

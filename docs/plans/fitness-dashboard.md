@@ -1,6 +1,6 @@
 # Larger fitness dashboard
 
-Status: plan approved by Joe (2026-12-27). Steps 1 to 6 built. Next: step 7.
+Status: plan approved by Joe (2026-12-27). Steps 1 to 7 built. Next: step 8.
 
 This repo is public, and the design holds Joe's real numbers. Never put weights,
 reps, workout dates or health data from the design, a backup or the app in this
@@ -31,6 +31,11 @@ Joe, 2026-12-27:
   "n/a" until it is connected.
 - Tapping Add (Week coach) or Accept (Next 2 weeks) changes the Workout screen for
   that day. It is not only a note on the calendar.
+
+Joe, 2026-12-28:
+- The "n/a" numbers are to come from athletedata: nutrition from MyFitnessPal, and
+  workouts, sleep, heart rate and HRV from Apple Watch. The link isn't planned or
+  built yet. It gets its own plan.
 
 Part of the approved plan:
 - The small Personal Wellness panel stays as it is, plus the arrow.
@@ -85,7 +90,7 @@ Sources:
 | 4 | Week coach: the week and sets per muscle | Opus 5.6, high | Done 2026-12-27, Joe checked it live |
 | 5 | Week coach: Add buttons (5a saving and syncing, 5b the card and Workout rows) | Opus 5.6, high | Done 2026-12-28, Joe checked it live |
 | 6 | Patterns: lift table (6a the rules, 6b the tab) | Opus 5.6, high | Done 2026-12-28, Joe checked it live |
-| 7 | Patterns: headline and 10-day row | Sonnet 5.6, medium | Not started |
+| 7 | Patterns: headline and 10-day row | Sonnet 5.6, medium | Built 2026-12-28, Joe to check live |
 | 8 | Next 2 weeks | Opus 5.6, high | Not started |
 
 ### Step 1: arrow and full page
@@ -226,6 +231,11 @@ change the sentence: an accepted card would save something based on it.
 
 Check: the workout days are right.
 
+As built: `LiftsHeadline` and `DayStrip` in `FitnessDashboard.jsx`; the days are
+`workoutDayStrip` in `sync-merge.js` (ten ending today; lifting wins over cardio,
+cardio over recovery). The headline says "ready to step up" when a ready lift is
+bodyweight, a hold or assisted. On a phone the row scrolls, starting at today.
+
 ### Step 8: Next 2 weeks
 - 14 days from the same Monday as Week coach. Lifting cards come from the step 6
   statuses and the step 5 additions. Accept works the way Add does.
@@ -235,11 +245,11 @@ Check: the workout days are right.
 
 Check: accepting a card marks the right days and changes the Workout screen.
 
-## Later, and only if Joe decides: Apple Health
-Not a build step. Centerpost reads nothing from Apple Health today, and section 3.10
-of `docs/legal/privacy-policy.md` says so. Filling the "n/a" spots for sleep, heart
-rate, HRV, steps and calories would need iPhone app work, new privacy wording and a
-TestFlight build. Weight and food may need another source.
+## Later: watch and food data
+See the 2026-12-28 decision on athletedata. Not a build step yet. Centerpost reads nothing from Apple Health today, and section 3.10
+of `docs/legal/privacy-policy.md` says so. Filling the "n/a" spots needs a Worker that
+holds the athletedata key, a lock to Joe's account and new privacy wording. The key
+never goes in the web app or this repo.
 
 ## Done when
 - The arrow opens the page on computer and phone, and all five tabs are there.
