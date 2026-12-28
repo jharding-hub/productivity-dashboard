@@ -15666,11 +15666,40 @@ function renderFitness(){
       +(split?'<div class="fit-note">'+split+'</div>':'')+'</div>'
       +'<div class="fit-block"><div class="fit-label">Last workout</div>'
       +'<div class="fit-value">'+esc(last.name.replace(' -- ',', ')||'Lifting')+'</div>'
-      +'<div class="fit-note">'+esc(day)+(last.min?', '+last.min+' min':'')+'</div></div>';
+      +'<div class="fit-note">'+esc(day)+(last.min?', '+last.min+' min':'')+'</div></div>'
+      +_fitTrendsHtml(_woLocalDayKey());
   }
   if(box._fitHtml===html)return;
   box._fitHtml=html;
   box.innerHTML=html;
+}
+var _fitAll=false;   // Show all tapped. This device, this visit only.
+function fitToggleAll(){
+  _fitAll=!_fitAll;
+  renderFitness();
+  var btn=document.querySelector('#fitnessResults .fit-more-btn');
+  if(btn)btn.focus({preventScroll:true});   // the redraw replaced the tapped button
+}
+// One best set in words: '50 lb × 10', '50 lb of help × 6', '12 reps', '30 sec'.
+function _fitSetText(ex,s){
+  var k=WO_EXERCISES[ex];
+  if(k.help)return s.w+' lb of help × '+s.r;
+  if(k.timed)return (s.w?s.w+' lb × ':'')+s.r+' sec';
+  return s.w?s.w+' lb × '+s.r:s.r+(s.r===1?' rep':' reps');
+}
+function _fitTrendsHtml(today){
+  if(typeof workoutTrends!=='function')return '';   // older cached sync-merge.js
+  var all=workoutTrends(_woHist,today,WO_EXERCISES);
+  if(!all.length)return '';
+  var words={up:'Up',same:'Same',down:'Down',first:'First time'};
+  return '<div class="fit-block"><div class="fit-label">Strength, last session against the one before</div>'
+    +(_fitAll?all:all.slice(0,5)).map(function(t){
+      return '<div class="fit-trend"><div class="fit-trend-top"><span>'+esc(WO_EXERCISES[t.ex].name)+'</span>'
+        +'<span class="fit-trend-word is-'+t.trend+'">'+words[t.trend]+'</span></div>'
+        +'<div class="fit-note">'+_fitSetText(t.ex,t.now)+(t.was?', was '+_fitSetText(t.ex,t.was):'')+'</div></div>';
+    }).join('')
+    +(all.length>5?'<button type="button" class="btn fit-more-btn" aria-expanded="'+_fitAll+'" onclick="fitToggleAll()">'+(_fitAll?'Show fewer':'Show all '+all.length)+'</button>':'')
+    +'</div>';
 }
 // Returns true only when the cloud copy was read and is up to date.
 async function _syncWorkoutHistory(){

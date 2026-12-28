@@ -2065,7 +2065,7 @@ test('panels: a new one starts hidden, and an older build cannot hide it again',
     let writes = 0, html = '';
     const box = { set innerHTML(v) { writes++; html = v; }, get innerHTML() { return html; } };
     const esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
-    const draw = (hist, ready = true) => new Function('document', 'workoutSummary', '_woHistoryCapture', '_woHist', '_woLocalDayKey', 'esc', fn + ';renderFitness();')(
+    const draw = (hist, ready = true) => new Function('document', 'workoutSummary', '_woHistoryCapture', '_woHist', '_woLocalDayKey', 'esc', fn + ';function _fitTrendsHtml(){return "";}renderFitness();')(
       { getElementById: () => box }, workoutSummary, () => ready, hist, () => TODAY, esc);
     draw({ items: [], workouts: [] });
     assert.match(html, /will show here/);
@@ -2075,5 +2075,71 @@ test('panels: a new one starts hidden, and an older build cannot hide it again',
     assert.match(html, /2 workouts</); assert.match(html, /2 lifting</); assert.match(html, /Day &lt;b>/); assert.match(html, /, 50 min</);
     draw({ items: [], workouts: [] }, false);
     assert.equal(writes, 2, 'nothing is drawn while another account is loading');
+  });
+}
+
+// ── Strength trends (docs/plans/workout-tool.md, step 10b) ───────────────
+{
+  const { workoutTrends } = require('../public/sync-merge.js');
+  const TODAY = '2026-01-07';
+  const KINDS = { lift: { name: 'Lift' }, pull: { name: 'Pull', help: true }, hold: { name: 'Hold', timed: true }, other: { name: 'Other' } };
+  // '50x10 45' = one set of 50 x 10 and one of 45 with no reps.
+  const ses = (ex, date, text, u) => ({ id: ex + '|' + date, ex, date, sets: text.split(' ').map(t => { const [w, r = ''] = t.split('x'); return { w, r, ...(u ? { u } : {}) }; }) });
+  const trend = (...items) => workoutTrends({ items, workouts: [] }, TODAY, KINDS);
+  const one = (ex, before, after) => trend(ses(ex, '2026-01-02', before), ses(ex, '2026-01-05', after))[0];
+
+  test('trends 1: heaviest set wins, then reps', () => {
+    assert.equal(one('lift', '45x10', '50x8').trend, 'up');
+    assert.equal(one('lift', '50x8', '50x10').trend, 'up');
+    assert.equal(one('lift', '50x8', '50x8').trend, 'same');
+    assert.equal(one('lift', '50x8', '45x12').trend, 'down');
+    assert.deepEqual(one('lift', '9x5', '40x10 100x5 90x8').now, { w: 100, r: 5 }, 'numbers, not text');
+  });
+
+  test('trends 2: less help is better, and blank help is not zero help', () => {
+    assert.equal(one('pull', '60x8', '50x6').trend, 'up');
+    assert.equal(one('pull', '50x8', '60x10').trend, 'down');
+    assert.equal(one('pull', '10x3', '0x3').trend, 'up');
+    assert.deepEqual(one('pull', '60x8', 'x9 50x6').now, { w: 50, r: 6 });
+  });
+
+  test('trends 3: bodyweight uses reps; holds use seconds and skip old times in the weight box', () => {
+    assert.equal(one('lift', 'x10', 'x12').trend, 'up');
+    assert.equal(one('hold', 'x40', 'x30').trend, 'down');
+    const t = one('hold', '60', 'x30');
+    assert.deepEqual([t.trend, t.was, t.now], ['first', null, { w: 0, r: 30 }]);
+    assert.equal(trend(ses('lift', '2026-01-05', '50')).length, 0, 'no reps, nothing to compare');
+  });
+
+  test('trends 4: today waits for a completed lifting workout', () => {
+    const items = [ses('lift', '2026-01-05', '50x10'), ses('lift', TODAY, '20x10')];
+    assert.equal(workoutTrends({ items, workouts: [] }, TODAY, KINDS)[0].trend, 'first');
+    const cardio = { id: 'c', type: 'cardio', date: TODAY, end: TODAY + 'T09:00:00-05:00' };
+    assert.equal(workoutTrends({ items, workouts: [cardio] }, TODAY, KINDS)[0].trend, 'first');
+    assert.equal(workoutTrends({ items, workouts: [{ ...cardio, type: 'lift' }] }, TODAY, KINDS)[0].trend, 'down');
+  });
+
+  test('trends 5: last two sessions only, newest first, in the order logged; unknown and undated left out', () => {
+    const t = trend(ses('lift', '2025-12-01', '90x5'), ses('lift', '2026-01-05', '50x5', 20), ses('lift', '2026-01-02', '45x5'),
+      ses('pull', '2026-01-05', '50x5', 10), ses('other', '2026-01-06', '5x5'), ses('hold', '', 'x30'), ses('retired', '2026-01-06', '5x5'));
+    assert.deepEqual(t.map(x => x.ex), ['other', 'pull', 'lift']);
+    assert.equal(t[2].trend, 'up');
+    assert.deepEqual(t[2].was, { w: 45, r: 5 });
+    assert.deepEqual(workoutTrends(null, TODAY, KINDS), []);
+  });
+
+  test('trends 6: the panel shows five, then all, with the right units', () => {
+    const src = readFileSync(new URL('../public/legacy.js', import.meta.url), 'utf8');
+    const grab = n => src.match(new RegExp('^function ' + n + '\\([\\s\\S]*?^\\}', 'm'))[0];
+    const draw = (items, all, kinds) => new Function('workoutTrends', '_woHist', 'WO_EXERCISES', '_fitAll', 'esc',
+      grab('_fitSetText') + grab('_fitTrendsHtml') + ';return _fitTrendsHtml("' + TODAY + '");')(workoutTrends, { items, workouts: [] }, kinds, all, String);
+    const html = draw([ses('lift', '2026-01-02', '45x10'), ses('lift', '2026-01-05', '50x10'), ses('pull', '2026-01-05', '50x6'), ses('hold', '2026-01-05', 'x30'), ses('other', '2026-01-05', 'x1')], false, KINDS);
+    for (const s of ['50 lb × 10, was 45 lb × 10', '50 lb of help × 6', '30 sec', '1 rep<', '>Up<', '>First time<']) assert.ok(html.includes(s), s + ' in ' + html);
+    assert.ok(!html.includes('<button'), 'no button for five or fewer');
+    const many = Object.fromEntries([...'abcdefg'].map(k => [k, { name: k }])), items = Object.keys(many).map(k => ses(k, '2026-01-05', '5x5'));
+    const rows = h => h.split('class="fit-trend"').length - 1;
+    assert.equal(rows(draw(items, false, many)), 5); assert.ok(draw(items, false, many).includes('Show all 7'));
+    assert.equal(rows(draw(items, true, many)), 7); assert.ok(draw(items, true, many).includes('Show fewer'));
+    assert.equal(draw([], false, many), '');
   });
 }

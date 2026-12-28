@@ -521,6 +521,49 @@ function workoutSummary(history, today){
   return { week: week, last: all[0] || null };
 }
 
+// Strength trends: each exercise's best set in its last session against its best
+// set in the session before. kinds = WO_EXERCISES in legacy.js, read for:
+//   help  - the weight is assistance, so less is better
+//   timed - r is seconds. Old times typed in the weight box have no r and are
+//           skipped, so seconds never pass for pounds.
+// Best = most weight (or least help), then most reps or seconds. A set with no
+// reps can't be compared and is skipped, and so are undated sessions. Today's
+// sets wait for a completed lifting record: a light first set is not a drop.
+// Returns [{ ex, date, now:{w,r}, was:{w,r}|null, trend }], newest session first
+// and in the order logged within it. trend = 'up' | 'same' | 'down' | 'first'.
+function workoutTrends(history, today, kinds){
+  var todayDone = workoutSessions({ workouts: history && history.workouts })
+    .some(function(w){ return w.type === 'lift' && w.date === today; });
+  var byEx = Object.create(null);
+  ((history && history.items) || []).forEach(function(r){
+    if(!r || !Array.isArray(r.sets) || !/^\d{4}-\d{2}-\d{2}$/.test(r.date || '')) return;
+    if(r.date > today || (r.date === today && !todayDone)) return;
+    if(!Object.prototype.hasOwnProperty.call(kinds, r.ex)) return;
+    var help = kinds[r.ex].help, best = null, at = 0;
+    r.sets.forEach(function(s){
+      if(!s || !(+s.r > 0)) return;
+      if(help && (s.w === '' || s.w == null)) return;   // blank help is unknown, not zero
+      if(s.u && (!at || s.u < at)) at = s.u;
+      var c = { w: +s.w || 0, r: +s.r };
+      if(!best || _woSetCompare(c, best, help) > 0) best = c;
+    });
+    if(best) (byEx[r.ex] = byEx[r.ex] || []).push({ date: r.date, at: at, best: best });
+  });
+  return Object.keys(byEx).map(function(ex){
+    var s = byEx[ex].sort(function(a,b){ return a.date < b.date ? 1 : -1; });
+    var c = s[1] ? _woSetCompare(s[0].best, s[1].best, kinds[ex].help) : null;
+    return { ex: ex, date: s[0].date, at: s[0].at, now: s[0].best, was: s[1] ? s[1].best : null,
+             trend: c === null ? 'first' : c > 0 ? 'up' : c < 0 ? 'down' : 'same' };
+  }).sort(function(a,b){
+    if(a.date !== b.date) return a.date < b.date ? 1 : -1;
+    return a.at - b.at || (a.ex < b.ex ? -1 : 1);
+  });
+}
+// Above 0 when a is the better set.
+function _woSetCompare(a, b, help){
+  return (help ? b.w - a.w : a.w - b.w) || a.r - b.r;
+}
+
 // Reconcile a local state snapshot against a cloud snapshot. Returns ONLY the
 // fields it owns (the synced arrays + both merged tombstone maps) for the
 // caller to Object.assign onto state. Pure — never mutates its inputs.
@@ -625,7 +668,7 @@ function reconcileLifetimeCounter(inMemory, loadedValue, arrayFloor){
 // there; under Node's CommonJS loader it exposes the pure functions for
 // test/sync-merge.test.mjs.
 if(typeof module!=='undefined' && module.exports){
-  module.exports = { workoutHistoryImportable, workoutHistoryFromLog, mergeWorkoutHistory, sameWorkoutHistory, workoutHistoryCount, workoutSessions, workoutSummary, mergeWorkoutLog, _syncItemTime, mergeById, mergeTombstones, _dropTombstoned, mergeProjects, reconcileSync, reconcileLifetimeCounter, mergeDeviceHeartbeats, DEVICE_HEARTBEAT_MAX, SYNC_ACTIVE_ARRAYS, SYNC_UNION_ARRAYS,
+  module.exports = { workoutHistoryImportable, workoutHistoryFromLog, mergeWorkoutHistory, sameWorkoutHistory, workoutHistoryCount, workoutSessions, workoutSummary, workoutTrends, mergeWorkoutLog, _syncItemTime, mergeById, mergeTombstones, _dropTombstoned, mergeProjects, reconcileSync, reconcileLifetimeCounter, mergeDeviceHeartbeats, DEVICE_HEARTBEAT_MAX, SYNC_ACTIVE_ARRAYS, SYNC_UNION_ARRAYS,
                      mergeTombstoneFloor, isStaleForFloor, SYNC_VERSION, TOMBSTONE_STALE_MARGIN_MS,
                      pruneAllowed, pruneTombstones, TOMBSTONE_MAX_AGE_MS, DEVICE_IGNORE_STALE_DAYS };
 }
