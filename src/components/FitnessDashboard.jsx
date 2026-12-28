@@ -679,6 +679,9 @@ const CHAVES = { by: 'Chaves, 2024', url: 'https://pubmed.ncbi.nlm.nih.gov/38286
 const RESEARCH = {
   lighter: { ...CHAVES, text: "Adding reps built as much strength and size as adding weight over 10 weeks. It tested the legs of untrained young adults, and it didn't test dropping the weight first." },
   heavier: { ...CHAVES, text: 'Adding weight and adding reps both built strength and size over 10 weeks, with no clear difference. It tested the legs of untrained young adults.' },
+  protein: { by: 'Morton, 2018', url: 'https://pubmed.ncbi.nlm.nih.gov/28698222/', text: 'For people who lift and take protein supplements, muscle gains leveled off at about 1.6 g of protein per kg of body weight a day.' },
+  sleep: { by: 'Watson, 2015', url: 'https://pubmed.ncbi.nlm.nih.gov/26039963/', text: 'Two sleep medicine groups recommend 7 or more hours a night for adults.' },
+  hrv: { by: 'Düking, 2021', url: 'https://pubmed.ncbi.nlm.nih.gov/34489178/', text: 'Training guided by HRV showed no clear gain in performance, and only endurance training was studied.' },
   sets: { by: 'Pelland, 2026', url: 'https://pubmed.ncbi.nlm.nih.gov/41343037/', text: 'More weekly sets build more muscle, with smaller returns as you add more.' },
 };
 
@@ -705,16 +708,12 @@ function NextCard({ card, sets, onToggle }) {
     <li className={'fd-card fd-next' + (on ? ' has-adds' : '')}>
       <div className="fd-next-top fd-note"><span>{cardKind(card)}</span><span>{daysText(dates)}</span></div>
       <h4 className="fd-next-title">{title}</h4>
-      <p className="fd-next-text">
-        <strong>Your data</strong>
-        {step
+      <CardText
+        data={step
           ? dayLabel(lift.date, DATE) + ': ' + setsText(lift) + '.' + (lift.range ? ' Your range is ' + rangeText(lift) + '.' : '')
           : 'Your plan gives ' + muscle.toLowerCase() + ' ' + from + ' sets a week, against a target of ' + SET_TARGET + '.'}
-      </p>
-      <p className="fd-next-text">
-        <strong>Research</strong>
-        {research.text} <a href={research.url} target="_blank" rel="noopener noreferrer">{research.by}</a>
-      </p>
+        research={research}
+      />
       <button
         type="button"
         className={'fd-add' + (on ? ' is-on' : '')}
@@ -729,7 +728,80 @@ function NextCard({ card, sets, onToggle }) {
   );
 }
 
-function NextTab({ refresh }) {
+function CardText({ data, research }) {
+  return (
+    <>
+      <p className="fd-next-text"><strong>Your data</strong>{data}</p>
+      {research && (
+        <p className="fd-next-text">
+          <strong>Research</strong>
+          {research.text} <a href={research.url} target="_blank" rel="noopener noreferrer">{research.by}</a>
+        </p>
+      )}
+    </>
+  );
+}
+
+// What each card says: { title, data }. Title "n/a" when there is nothing to go on.
+function proteinCard(p, data) {
+  if (!p) return { title: NA, data: data && !data.failed.includes('weight') ? 'No weigh-in in the last 30 days, so there is no target.' : NA };
+  const eaten = data.food && data.food.protein;
+  return {
+    title: 'Aim for about ' + p.grams + ' g of protein',
+    data: 'You weighed ' + p.lb + ' lb on ' + dayLabel(p.date, DATE) + '.' + (eaten ? ' ' + eaten + ' g logged so far today.' : ''),
+  };
+}
+
+function sleepCard(s) {
+  if (!s) return { title: NA, data: NA };
+  if (s.avg === null) {
+    return {
+      title: 'Wear your watch to bed',
+      data: s.nights + ' of the last 14 nights have sleep data. Sleep suggestions start once all 14 do.',
+      quiet: true,
+    };
+  }
+  return { title: s.avg < 420 ? 'Aim for 7 hours or more' : 'Keep your sleep where it is', data: 'You averaged ' + hours(s.avg) + ' over the last 14 nights.' };
+}
+
+function hrvCard(h) {
+  if (!h) return { title: NA, data: NA };
+  if (h.avg === null) return { title: 'Not enough readings yet', data: 'This needs 5 HRV readings in the last 10 days.' };
+  const data = 'Your 10-day average is ' + h.avg + ' ms. Low means at least 20% under it.';
+  if (h.low.includes(null)) return { title: "Can't tell yet", data: data + ' One of your last two mornings has no reading.' };
+  const lows = h.low.filter(Boolean).length;
+  if (lows === 2) return { title: 'Two low mornings: try one less set of each lift', data };
+  return { title: 'No change needed', data: data + (lows ? ' One of your last two mornings was low.' : ' Neither of your last two mornings was low.') };
+}
+
+function WatchCards({ watch, today }) {
+  const data = watch.data;
+  // An older cached sync-merge.js can lack workoutWatchCards.
+  const c = data && typeof window.workoutWatchCards === 'function' ? window.workoutWatchCards(data, today) : {};
+  const cards = [
+    ['Protein', 'Every day', proteinCard(c.protein, data), RESEARCH.protein],
+    ['Sleep', 'Every night', sleepCard(c.sleep), RESEARCH.sleep],
+    ['HRV', 'Lifting days', hrvCard(c.hrv), RESEARCH.hrv],
+  ];
+  return (
+    <div>
+      <h3 className="fd-card-title">Protein, sleep and HRV</h3>
+      <p className="fd-note fd-sets-note">For your information. Nothing here changes your workouts.</p>
+      {watch.connect && <ConnectCard />}
+      <ul className="fd-nexts">
+        {cards.map(([kind, when, { title, data: text, quiet }, research]) => (
+          <li key={kind} className="fd-card fd-next">
+            <div className="fd-next-top fd-note"><span>{kind}</span><span>{when}</span></div>
+            <h4 className={'fd-next-title' + (title === NA ? ' is-na' : '')}>{title}</h4>
+            {text !== NA && <CardText data={text} research={!quiet && research} />}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function NextTab({ refresh, watch }) {
   // An older cached sync-merge.js can lack workoutNext.
   const ready = window.WO_DAYS && window.WO_TRACKS && window.WO_MUSCLES && window.WO_EXERCISES && window.state
     && typeof window.workoutNext === 'function' && typeof window.woSetTarget === 'function';
@@ -758,6 +830,7 @@ function NextTab({ refresh }) {
       <div className="fd-heading">
         <h2>Next 2 weeks</h2>
         <span className="fd-note">{dayLabel(dates[0], long)} to {dayLabel(dates[13], long)}</span>
+        <WatchNote watch={watch} />
       </div>
       <div className="fd-scroll" tabIndex={0} role="region" aria-label="Next 2 weeks calendar">
         <ul className="fd-week fd-fortnight">
@@ -796,6 +869,7 @@ function NextTab({ refresh }) {
           <p className="fit-empty">Nothing to change right now. Suggestions come from the sets you log.</p>
         )}
       </div>
+      <WatchCards watch={watch} today={today} />
     </>
   );
 }

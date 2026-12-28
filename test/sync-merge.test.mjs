@@ -2331,6 +2331,50 @@ test('panels: a new one starts hidden, and an older build cannot hide it again',
     assert.equal(say({ do: 'lighter', w: null }, false, 'Barbell'), 'about 10% lighter');
   });
 
+  // Made-up numbers. days: newest last, ending on `end`.
+  const watchDays = (end, hrv, sleep) => {
+    const p = end.split('-').map(Number), n = Math.max(hrv.length, sleep.length);
+    return Array.from({ length: n }, (_, i) => {
+      const d = new Date(p[0], p[1] - 1, p[2] - (n - 1 - i));
+      const date = [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
+      const at = list => { const v = list[list.length - n + i]; return v === undefined ? null : v; };
+      return { date, hrv: at(hrv), sleepMin: at(sleep) };
+    });
+  };
+  const watchCards = (days, weight, today = '2026-03-10') => require('../public/sync-merge.js').workoutWatchCards({ days, weight }, today);
+
+  test('watch cards 1: protein comes from a weigh-in in the last 30 days', () => {
+    const lb = (date, n = 220) => watchCards([], { date, lb: n }).protein;
+    assert.deepEqual(lb('2026-03-10'), { grams: 160, lb: 220, date: '2026-03-10' });
+    assert.equal(lb('2026-03-01', 150).grams, 110);
+    assert.ok(lb('2026-02-09'), 'day 30 counts');
+    assert.equal(lb('2026-02-08'), null);
+    assert.equal(watchCards([], null).protein, null);
+  });
+
+  test('watch cards 2: sleep has no average until all 14 nights are there', () => {
+    const nights = list => watchCards(watchDays('2026-03-10', [], list), null).sleep;
+    assert.deepEqual(nights(Array(14).fill(420)), { nights: 14, avg: 420 });
+    assert.deepEqual(nights([...Array(13).fill(420), null]), { nights: 13, avg: null });
+    assert.deepEqual(nights([400, ...Array(14).fill(420)]), { nights: 14, avg: 420 }, 'older nights are left out');
+    assert.deepEqual(nights([]), { nights: 0, avg: null });
+  });
+
+  test('watch cards 3: HRV is low at 20% under the 10-day average, and a gap is not a reading', () => {
+    const hrv = list => watchCards(watchDays('2026-03-10', list, []), null).hrv;
+    assert.deepEqual(hrv(Array(10).fill(50)), { avg: 50, low: [false, false] });
+    assert.deepEqual(hrv([60, 60, 60, 60, 60, 60, 60, 60, 35, 35]), { avg: 55, low: [true, true] });
+    assert.deepEqual(hrv([60, 60, 60, 60, 60, 60, 60, 60, 35, 60]).low, [true, false]);
+    assert.deepEqual(hrv([60, 60, 60, 60, 60, 60, 60, 60, 35, null]).low, [true, null]);
+    assert.deepEqual(hrv([50, 50, 50, 50]), { avg: null, low: [null, null] });
+    assert.deepEqual(hrv([10, 10, ...Array(10).fill(50)]).avg, 50, 'older days are left out');
+  });
+
+  test('watch cards 4: days that failed to load leave protein standing', () => {
+    const c = watchCards(null, { date: '2026-03-10', lb: 220 });
+    assert.deepEqual([c.protein.grams, c.sleep, c.hrv], [160, null, null]);
+  });
+
   test('results 7: the panel draws the week and last workout, escaped, and skips a redraw', () => {
     const src = readFileSync(new URL('../public/legacy.js', import.meta.url), 'utf8');
     const fn = src.match(/^function renderFitness\(\)\{[\s\S]*?^\}/m)[0];

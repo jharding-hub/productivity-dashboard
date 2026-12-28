@@ -1,7 +1,7 @@
 # Larger fitness dashboard
 
 Status: plan approved by Joe (2026-12-27). Steps 1 to 7 done. Step 8a done, checked
-live by Joe (2026-12-28). Next: step 8b.
+live by Joe (2026-12-28). Step 8b built, not yet checked live.
 
 This repo is public, and the design holds Joe's real numbers. Never put weights,
 reps, workout dates or health data from the design, a backup or the app in this
@@ -267,10 +267,19 @@ the cards. `woSetTarget(dates, exId, step)` in `legacy.js` saves
 line on the Workout screen and hides it when another exercise is swapped in. The Workout
 screen only knows this week, so second-week changes show once that week starts.
 
+8b as built: `WatchCards` in `FitnessDashboard.jsx`; `workoutWatchCards` in
+`sync-merge.js` does the sums. Protein is 1.6 g per kg of the last weigh-in, to the
+nearest 5 g, and "n/a" when that is over 30 days old. HRV is low at 20% or more under
+the 10-day average, and needs 5 readings. The 20% is our own cut-off, not a study's.
+Once all 14 nights have data, the sleep card says to aim for 7 hours or more when the
+average is under that.
+
 Citations, checked against their abstracts on 2026-12-28:
 - Chaves 2024 (PubMed 38286426) and Pelland 2026 (41343037) hold up. Chaves tested the
   legs of untrained young adults and didn't test dropping the weight; the card says so.
-- For 8b: Morton 2018 (28698222) holds up, about 1.6 g of protein per kg a day. Düking
+- Watson 2015 (26039963), adults need 7 or more hours: its abstract doesn't give the
+  number, so that was confirmed on the American Academy of Sleep Medicine's own page.
+- Morton 2018 (28698222) holds up, about 1.6 g of protein per kg a day. Düking
   2021 (34489178) is weaker than the design says: no clear gain in performance or
   VO2peak, and only endurance training was studied.
 

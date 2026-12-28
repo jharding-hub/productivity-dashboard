@@ -996,6 +996,39 @@ function reconcileSync(local, cloud, opts){
   return out;
 }
 
+// The protein, sleep and HRV cards on Next 2 weeks (step 8b). data = the reply from
+// jarvis /fitness-data. Counted by date, so a missing day is a missing reading.
+//   protein: { grams, lb, date }   null without a weigh-in in the last 30 days
+//   sleep:   { nights, avg }       of the last 14, avg in minutes, null until all 14
+//   hrv:     { avg, low }          10 days ending today, avg null under 5 readings.
+//            low = [yesterday, today], each true, false or null (no reading)
+// A part that failed to load is null.
+var WATCH_HRV_LOW = 0.8;   // low = at least 20% under the 10-day average
+function workoutWatchCards(data, today){
+  var p = today.split('-');
+  var back = function(n){
+    var d = new Date(+p[0], +p[1]-1, +p[2] - n);
+    return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  };
+  var out = { protein: null, sleep: null, hrv: null }, w = data.weight;
+  // 1.6 g per kg, to the nearest 5 g.
+  if(w && w.lb > 0 && w.date > back(30)) out.protein = { grams: Math.round(w.lb / 2.20462 * 1.6 / 5) * 5, lb: w.lb, date: w.date };
+  if(!data.days) return out;
+  var byDate = Object.create(null);
+  data.days.forEach(function(d){ byDate[d.date] = d; });
+  var last = function(count, field){
+    return Array.from({ length: count }, function(_, i){ var d = byDate[back(i)]; return d && d[field] > 0 ? d[field] : null; });
+  };
+  var mean = function(list){ return list.reduce(function(a, b){ return a + b; }, 0) / list.length; };
+  var real = function(v){ return v !== null; };
+  var nights = last(14, 'sleepMin').filter(real);
+  out.sleep = { nights: nights.length, avg: nights.length === 14 ? Math.round(mean(nights)) : null };
+  var hrv = last(10, 'hrv'), have = hrv.filter(real), avg = have.length >= 5 ? mean(have) : null;
+  var isLow = function(v){ return v === null || avg === null ? null : v <= avg * WATCH_HRV_LOW; };
+  out.hrv = { avg: avg === null ? null : Math.round(avg), low: [isLow(hrv[1]), isLow(hrv[0])] };
+  return out;
+}
+
 // Reconcile a monotonic lifetime completion counter across every source we
 // have on load: the value already in memory, the value carried by the loaded
 // doc, and the length of the archive array the counter summarizes.
@@ -1022,7 +1055,7 @@ function reconcileLifetimeCounter(inMemory, loadedValue, arrayFloor){
 // there; under Node's CommonJS loader it exposes the pure functions for
 // test/sync-merge.test.mjs.
 if(typeof module!=='undefined' && module.exports){
-  module.exports = { workoutHistoryImportable, workoutHistoryFromLog, mergeWorkoutHistory, sameWorkoutHistory, workoutHistoryCount, workoutSessions, workoutSummary, workoutLiftDays, workoutDayStrip, workoutHeart, workoutCoachWeek, workoutPlanSets, workoutAddedSets, workoutCoach, workoutTrends, workoutLifts, workoutTarget, workoutTargetText, workoutNext, workoutCardio, mergeWorkoutLog, _syncItemTime, mergeById, mergeTombstones, _dropTombstoned, mergeProjects, reconcileSync, reconcileLifetimeCounter, mergeDeviceHeartbeats, DEVICE_HEARTBEAT_MAX, SYNC_ACTIVE_ARRAYS, SYNC_UNION_ARRAYS,
+  module.exports = { workoutHistoryImportable, workoutHistoryFromLog, mergeWorkoutHistory, sameWorkoutHistory, workoutHistoryCount, workoutSessions, workoutSummary, workoutLiftDays, workoutDayStrip, workoutHeart, workoutCoachWeek, workoutPlanSets, workoutAddedSets, workoutCoach, workoutTrends, workoutLifts, workoutTarget, workoutTargetText, workoutNext, workoutWatchCards, workoutCardio, mergeWorkoutLog, _syncItemTime, mergeById, mergeTombstones, _dropTombstoned, mergeProjects, reconcileSync, reconcileLifetimeCounter, mergeDeviceHeartbeats, DEVICE_HEARTBEAT_MAX, SYNC_ACTIVE_ARRAYS, SYNC_UNION_ARRAYS,
                      mergeTombstoneFloor, isStaleForFloor, SYNC_VERSION, TOMBSTONE_STALE_MARGIN_MS,
                      pruneAllowed, pruneTombstones, TOMBSTONE_MAX_AGE_MS, DEVICE_IGNORE_STALE_DAYS };
 }
