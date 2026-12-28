@@ -2352,12 +2352,12 @@ test('panels: a new one starts hidden, and an older build cannot hide it again',
     assert.equal(watchCards([], null).protein, null);
   });
 
-  test('watch cards 2: sleep has no average until all 14 nights are there', () => {
+  test('watch cards 2: sleep uses only the nights with data in the last 14', () => {
     const nights = list => watchCards(watchDays('2026-03-10', [], list), null).sleep;
-    assert.deepEqual(nights(Array(14).fill(420)), { nights: 14, avg: 420 });
-    assert.deepEqual(nights([...Array(13).fill(420), null]), { nights: 13, avg: null });
-    assert.deepEqual(nights([400, ...Array(14).fill(420)]), { nights: 14, avg: 420 }, 'older nights are left out');
-    assert.deepEqual(nights([]), { nights: 0, avg: null });
+    assert.deepEqual(nights([400, null, null, 440, 480]), { nights: 3, avg: 440, high: 480, low: 400 });
+    assert.deepEqual(nights([999, ...Array(13).fill(420), 300]), { nights: 14, avg: 411, high: 420, low: 300 }, 'older nights are left out');
+    assert.deepEqual(nights([400]), { nights: 1, avg: 400, high: 400, low: 400 });
+    assert.deepEqual(nights([null, null]), { nights: 0, avg: null, high: null, low: null });
   });
 
   test('watch cards 3: HRV is low at 20% under the 10-day average, and a gap is not a reading', () => {

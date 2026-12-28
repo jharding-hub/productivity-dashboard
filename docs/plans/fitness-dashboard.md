@@ -1,7 +1,9 @@
 # Larger fitness dashboard
 
 Status: plan approved by Joe (2026-12-27). Steps 1 to 7 done. Step 8a done, checked
-live by Joe (2026-12-28). Step 8b built, not yet checked live.
+live by Joe (2026-12-28). Step 8b done, checked
+live by Joe (2026-12-28). All steps are done on the web; the iPhone app needs its own
+TestFlight build.
 
 This repo is public, and the design holds Joe's real numbers. Never put weights,
 reps, workout dates or health data from the design, a backup or the app in this
@@ -249,8 +251,9 @@ Check: accepting a card marks the right days and changes the Workout screen.
 Rules Joe approved (2026-12-28):
 - 8a is the calendar and lifting cards, 8b the protein, sleep and HRV cards. 8b shows
   real numbers from the watch link instead of "n/a", still with no Accept and nothing
-  saved. Protein needs a recent weigh-in. Sleep suggestions stay off until all of the
-  last 14 nights have data. HRV shows the 10-day average and whether the last two
+  saved. Protein needs a recent weigh-in. Sleep shows the average, high and low of the
+  nights the watch was worn in the last 14. It isn't worn every night, so it doesn't wait
+  for all 14. HRV shows the 10-day average and whether the last two
   mornings were low.
 - Up to four weight cards (Short first, then Ready) and two for extra sets.
 - Accept covers that exercise's planned days in both weeks, not past or ticked ones.
@@ -271,8 +274,6 @@ screen only knows this week, so second-week changes show once that week starts.
 `sync-merge.js` does the sums. Protein is 1.6 g per kg of the last weigh-in, to the
 nearest 5 g, and "n/a" when that is over 30 days old. HRV is low at 20% or more under
 the 10-day average, and needs 5 readings. The 20% is our own cut-off, not a study's.
-Once all 14 nights have data, the sleep card says to aim for 7 hours or more when the
-average is under that.
 
 Citations, checked against their abstracts on 2026-12-28:
 - Chaves 2024 (PubMed 38286426) and Pelland 2026 (41343037) hold up. Chaves tested the

@@ -999,7 +999,8 @@ function reconcileSync(local, cloud, opts){
 // The protein, sleep and HRV cards on Next 2 weeks (step 8b). data = the reply from
 // jarvis /fitness-data. Counted by date, so a missing day is a missing reading.
 //   protein: { grams, lb, date }   null without a weigh-in in the last 30 days
-//   sleep:   { nights, avg }       of the last 14, avg in minutes, null until all 14
+//   sleep:   { nights, avg, high, low }   in minutes, over the nights with data in the
+//            last 14 (the watch isn't worn every night). null avg, high, low with none
 //   hrv:     { avg, low }          10 days ending today, avg null under 5 readings.
 //            low = [yesterday, today], each true, false or null (no reading)
 // A part that failed to load is null.
@@ -1022,7 +1023,9 @@ function workoutWatchCards(data, today){
   var mean = function(list){ return list.reduce(function(a, b){ return a + b; }, 0) / list.length; };
   var real = function(v){ return v !== null; };
   var nights = last(14, 'sleepMin').filter(real);
-  out.sleep = { nights: nights.length, avg: nights.length === 14 ? Math.round(mean(nights)) : null };
+  var some = nights.length > 0;
+  out.sleep = { nights: nights.length, avg: some ? Math.round(mean(nights)) : null,
+                high: some ? Math.max.apply(null, nights) : null, low: some ? Math.min.apply(null, nights) : null };
   var hrv = last(10, 'hrv'), have = hrv.filter(real), avg = have.length >= 5 ? mean(have) : null;
   var isLow = function(v){ return v === null || avg === null ? null : v <= avg * WATCH_HRV_LOW; };
   out.hrv = { avg: avg === null ? null : Math.round(avg), low: [isLow(hrv[1]), isLow(hrv[0])] };

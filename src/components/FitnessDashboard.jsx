@@ -754,14 +754,11 @@ function proteinCard(p, data) {
 
 function sleepCard(s) {
   if (!s) return { title: NA, data: NA };
-  if (s.avg === null) {
-    return {
-      title: 'Wear your watch to bed',
-      data: s.nights + ' of the last 14 nights have sleep data. Sleep suggestions start once all 14 do.',
-      quiet: true,
-    };
-  }
-  return { title: s.avg < 420 ? 'Aim for 7 hours or more' : 'Keep your sleep where it is', data: 'You averaged ' + hours(s.avg) + ' over the last 14 nights.' };
+  if (!s.nights) return { title: 'No sleep data yet', data: 'Your watch has no sleep from the last 14 nights.', quiet: true };
+  return {
+    title: 'You average ' + hours(s.avg) + ' a night',
+    data: 'High ' + hours(s.high) + ', low ' + hours(s.low) + '. From the ' + (s.nights === 1 ? '1 night' : s.nights + ' nights') + ' you wore your watch in the last 14.',
+  };
 }
 
 function hrvCard(h) {
