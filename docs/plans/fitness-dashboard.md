@@ -254,7 +254,7 @@ Rules Joe approved (2026-12-28):
   saved. Protein needs a recent weigh-in. Sleep shows the average, high and low of the
   nights the watch was worn in the last 14. It isn't worn every night, so it doesn't wait
   for all 14. HRV shows the 10-day average and whether the last two
-  mornings were low.
+  readings were low.
 - Up to four weight cards (Short first, then Ready) and two for extra sets.
 - Accept covers that exercise's planned days in both weeks, not past or ticked ones.
 - The Workout screen shows the target in words. It never fills in the log boxes.
@@ -273,7 +273,8 @@ screen only knows this week, so second-week changes show once that week starts.
 8b as built: `WatchCards` in `FitnessDashboard.jsx`; `workoutWatchCards` in
 `sync-merge.js` does the sums. Protein is 1.6 g per kg of the last weigh-in, to the
 nearest 5 g, and "n/a" when that is over 30 days old. HRV is low at 20% or more under
-the 10-day average, and needs 5 readings. The 20% is our own cut-off, not a study's.
+the 10-day average, and needs 5 readings. It judges the last two readings, skipping days
+without one. The 20% is our own cut-off, not a study's.
 
 Citations, checked against their abstracts on 2026-12-28:
 - Chaves 2024 (PubMed 38286426) and Pelland 2026 (41343037) hold up. Chaves tested the

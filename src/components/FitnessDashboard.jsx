@@ -763,12 +763,15 @@ function sleepCard(s) {
 
 function hrvCard(h) {
   if (!h) return { title: NA, data: NA };
-  if (h.avg === null) return { title: 'Not enough readings yet', data: 'This needs 5 HRV readings in the last 10 days.' };
-  const data = 'Your 10-day average is ' + h.avg + ' ms. Low means at least 20% under it.';
-  if (h.low.includes(null)) return { title: "Can't tell yet", data: data + ' One of your last two mornings has no reading.' };
-  const lows = h.low.filter(Boolean).length;
-  if (lows === 2) return { title: 'Two low mornings: try one less set of each lift', data };
-  return { title: 'No change needed', data: data + (lows ? ' One of your last two mornings was low.' : ' Neither of your last two mornings was low.') };
+  // No h.last = an older cached sync-merge.js.
+  if (h.avg === null || !h.last) return { title: 'Not enough readings yet', data: 'This needs 5 HRV readings in the last 10 days.' };
+  const lows = h.last.filter(r => r.low).length;
+  const which = 'your last two readings, ' + h.last.map(r => dayLabel(r.date, DATE)).join(' and ') + ',';
+  return {
+    title: lows === 2 ? 'Two low readings: try one less set of each lift' : 'No change needed',
+    data: 'Your 10-day average is ' + h.avg + ' ms. Low means at least 20% under it. '
+      + (lows === 2 ? 'Both of ' + which + ' were low.' : lows ? 'One of ' + which + ' was low.' : 'Neither of ' + which + ' was low.'),
+  };
 }
 
 function WatchCards({ watch, today }) {

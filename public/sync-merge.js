@@ -1001,8 +1001,9 @@ function reconcileSync(local, cloud, opts){
 //   protein: { grams, lb, date }   null without a weigh-in in the last 30 days
 //   sleep:   { nights, avg, high, low }   in minutes, over the nights with data in the
 //            last 14 (the watch isn't worn every night). null avg, high, low with none
-//   hrv:     { avg, low }          10 days ending today, avg null under 5 readings.
-//            low = [yesterday, today], each true, false or null (no reading)
+//   hrv:     { avg, last }         10 days ending today, avg null under 5 readings.
+//            last = the two newest readings, [{ date, low }], older first. Days
+//            without one are skipped
 // A part that failed to load is null.
 var WATCH_HRV_LOW = 0.8;   // low = at least 20% under the 10-day average
 function workoutWatchCards(data, today){
@@ -1026,9 +1027,11 @@ function workoutWatchCards(data, today){
   var some = nights.length > 0;
   out.sleep = { nights: nights.length, avg: some ? Math.round(mean(nights)) : null,
                 high: some ? Math.max.apply(null, nights) : null, low: some ? Math.min.apply(null, nights) : null };
-  var hrv = last(10, 'hrv'), have = hrv.filter(real), avg = have.length >= 5 ? mean(have) : null;
-  var isLow = function(v){ return v === null || avg === null ? null : v <= avg * WATCH_HRV_LOW; };
-  out.hrv = { avg: avg === null ? null : Math.round(avg), low: [isLow(hrv[1]), isLow(hrv[0])] };
+  var hrv = last(10, 'hrv').map(function(v, i){ return { date: back(i), v: v }; }).filter(function(r){ return real(r.v); });
+  var avg = hrv.length >= 5 ? mean(hrv.map(function(r){ return r.v; })) : null;
+  out.hrv = avg === null ? { avg: null, last: [] } : { avg: Math.round(avg), last: hrv.slice(0, 2).reverse().map(function(r){
+    return { date: r.date, low: r.v <= avg * WATCH_HRV_LOW };
+  }) };
   return out;
 }
 

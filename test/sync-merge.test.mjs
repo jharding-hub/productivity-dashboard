@@ -2360,14 +2360,17 @@ test('panels: a new one starts hidden, and an older build cannot hide it again',
     assert.deepEqual(nights([null, null]), { nights: 0, avg: null, high: null, low: null });
   });
 
-  test('watch cards 3: HRV is low at 20% under the 10-day average, and a gap is not a reading', () => {
+  test('watch cards 3: HRV is low at 20% under the 10-day average, judged on the last two readings', () => {
     const hrv = list => watchCards(watchDays('2026-03-10', list, []), null).hrv;
-    assert.deepEqual(hrv(Array(10).fill(50)), { avg: 50, low: [false, false] });
-    assert.deepEqual(hrv([60, 60, 60, 60, 60, 60, 60, 60, 35, 35]), { avg: 55, low: [true, true] });
-    assert.deepEqual(hrv([60, 60, 60, 60, 60, 60, 60, 60, 35, 60]).low, [true, false]);
-    assert.deepEqual(hrv([60, 60, 60, 60, 60, 60, 60, 60, 35, null]).low, [true, null]);
-    assert.deepEqual(hrv([50, 50, 50, 50]), { avg: null, low: [null, null] });
-    assert.deepEqual(hrv([10, 10, ...Array(10).fill(50)]).avg, 50, 'older days are left out');
+    const line = list => { const h = hrv(list); return h.avg + ' ' + h.last.map(r => r.date.slice(-2) + (r.low ? ' low' : '')).join(', '); };
+    assert.equal(line(Array(10).fill(50)), '50 09, 10');
+    assert.equal(line([60, 60, 60, 60, 60, 60, 60, 60, 35, 35]), '55 09 low, 10 low');
+    assert.equal(line([60, 60, 60, 60, 60, 60, 60, 60, 35, 60]), '58 09 low, 10');
+    // Two days off are skipped, on either side of the newest reading.
+    assert.equal(line([60, 60, 60, 60, 60, 60, 35, null, null, 35]), '54 07 low, 10 low');
+    assert.equal(line([60, 60, 60, 60, 60, 60, 60, 35, null, null]), '57 07, 08 low');
+    assert.deepEqual(hrv([50, 50, 50, 50]), { avg: null, last: [] });
+    assert.equal(line([10, 10, ...Array(10).fill(50)]), '50 09, 10', 'older days are left out');
   });
 
   test('watch cards 4: days that failed to load leave protein standing', () => {
