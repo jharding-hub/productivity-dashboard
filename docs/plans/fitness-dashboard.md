@@ -1,6 +1,6 @@
 # Larger fitness dashboard
 
-Status: plan approved by Joe (2026-12-27). Steps 1 to 5 built. Next: step 6.
+Status: plan approved by Joe (2026-12-27). Steps 1 to 5 and 6a built. Next: step 6b.
 
 This repo is public, and the design holds Joe's real numbers. Never put weights,
 reps, workout dates or health data from the design, a backup or the app in this
@@ -84,7 +84,7 @@ Sources:
 | 3 | Log tab | Sonnet 5.6, medium | Done 2026-12-27, Joe checked it live |
 | 4 | Week coach: the week and sets per muscle | Opus 5.6, high | Done 2026-12-27, Joe checked it live |
 | 5 | Week coach: Add buttons (5a saving and syncing, 5b the card and Workout rows) | Opus 5.6, high | Done 2026-12-28, Joe checked it live |
-| 6 | Patterns: lift table | Opus 5.6, high | Not started |
+| 6 | Patterns: lift table (6a the rules, 6b the tab) | Opus 5.6, high | 6a done 2026-12-28, 6b not started |
 | 7 | Patterns: headline and 10-day row | Sonnet 5.6, medium | Not started |
 | 8 | Next 2 weeks | Opus 5.6, high | Not started |
 
@@ -192,6 +192,25 @@ suggestions use only the plan. Step 6 uses logged sets, so look at the wording t
   no status.
 
 Check: three lifts match their "Last time" lines on the Workout screen.
+
+Rules Joe approved (2026-12-28), on top of the ones above:
+- About 10% lighter is rounded down to a whole 5 lb. This gives different numbers from
+  the design in places, because the design set its own by hand.
+- Ready needs every planned set logged. It adds 10 lb to squats, leg press and two-leg
+  deadlifts, and 5 lb to the rest, lunges and calves included.
+- Assisted pull-up: Ready means 5 lb less help, as the Workout screen says, not the
+  design's 10.
+- Bodyweight moves get a harder version and holds a longer time. When short, they stay.
+- Sets added from Week coach are shown but never change the status.
+- Today's sets count once "Workout Completed" is ticked.
+
+6a as built: `workoutLifts(history, today, days, kinds, equip)` in `sync-merge.js`. It
+returns each lift's sets, range, status and a `step` code; 6b turns the code into words.
+`days` is the seven planned days from Monday (`plannedDay` gives each one's exercises).
+A planned lift with no logged sets is not returned. Cardio is left out.
+
+Before 6b goes live: show Joe one sentence for the health privacy page about using
+logged sets to suggest the next weight. Joe approves the wording.
 
 ### Step 7: Patterns, headline and 10-day row
 - The headline names the lifts that are ready for more weight.

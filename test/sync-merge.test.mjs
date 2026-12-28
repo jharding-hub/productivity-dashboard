@@ -2322,3 +2322,116 @@ test('panels: a new one starts hidden, and an older build cannot hide it again',
     assert.match(draw([cardio('2026-01-27', 'Walk', { min: '30' })]), /30 min, 1 session</);
   });
 }
+
+// ── Where each lift stands (docs/plans/fitness-dashboard.md, step 6) ─────
+{
+  const { workoutLifts } = require('../public/sync-merge.js');
+  const src = readFileSync(new URL('../public/legacy.js', import.meta.url), 'utf8');
+  const tables = ['WO_EXERCISES', 'WO_EQUIPMENT', 'WO_PROGRAM', 'WO_PROGRAM_BODYSPLIT', 'WO_PROGRAM_BODYWEIGHT', 'WO_PROGRAM_KETTLEBELL'];
+  const wo = new Function(tables.map(n => src.match(new RegExp('^var ' + n + '=[\\s\\S]*?^[\\]}];', 'm'))[0]).join('\n') + '\n'
+    + src.match(/^function _woEquip\([\s\S]*?^\}/m)[0] + ';return {' + tables.join(',') + ',_woEquip};')();
+  // Monday to Sunday: lifting on Monday, Wednesday and Friday, as in WO_DAYS.
+  const week = (a, b, c) => [a, [], b, [], c, [], []].map(exercises => ({ exercises }));
+  const plan = (a, b, c) => week(a[0].exercises, b[1].exercises, c[2].exercises);
+  const HOME = plan(wo.WO_PROGRAM, wo.WO_PROGRAM, wo.WO_PROGRAM_BODYWEIGHT);
+  const TODAY = '2026-01-28', MON = '2026-01-19';
+  // '100x8 90x6 x12 -' : weight and reps, no weight, a blank set. Made-up numbers.
+  const sets = text => text.split(' ').map(x => (x === '-' ? { w: '', r: '' } : { w: x.split('x')[0], r: x.split('x')[1] }));
+  const rec = (ex, text, date = MON) => ({ ex, date, sets: sets(text) });
+  const lifts = (items, days = HOME, workouts = []) => workoutLifts({ items, workouts }, TODAY, days, wo.WO_EXERCISES, wo._woEquip);
+  const says = (ex, text, days) => {
+    const { status, step } = lifts([rec(ex, text)], days)[0];
+    return [status, step && step.do, step && step.w, step && step.r].join(' ').trim();
+  };
+
+  test('lifts 1: short, on track and ready', () => {
+    assert.equal(says('db_bench', '100x8 100x8 100x7 100x5'), 'short stay 100 6');
+    assert.equal(says('db_bench', '100x8 100x8 100x7 100x4'), 'short stay 100 6');
+    assert.equal(says('db_bench', '100x8 100x8 100x7 100x3'), 'short lighter 90');
+    assert.equal(says('db_bench', '100x5 100x6 100x6 100x6'), 'track aim  8', 'only the last set makes it short');
+    assert.equal(says('db_bench', '100x8 100x8 100x8 100x7'), 'track aim  8');
+    assert.equal(says('db_bench', '100x8 100x9 100x8 100x8'), 'ready heavier 105');
+    assert.equal(says('db_bench', '80x8 90x8 100x8 95x8'), 'ready heavier 105', 'adds to the heaviest set');
+  });
+
+  test('lifts 2: ready needs every planned set, and added sets never count', () => {
+    assert.equal(says('db_bench', '100x8 100x8'), 'track allSets  4');
+    assert.equal(says('db_bench', '100x8 - 100x8 100x8 100x8'), 'track allSets  4', 'an added set does not fill a blank one');
+    assert.equal(says('db_bicep_curl', '20x12 20x12 20x3'), 'ready heavier 25');
+    const row = lifts([rec('db_bicep_curl', '20x12 20x12 20x3')])[0];
+    assert.equal(row.sets.length, 3, 'the added set is still shown');
+    assert.deepEqual(row.range, { n: 2, lo: 10, hi: 12 });
+  });
+
+  test('lifts 3: weight steps and rounding', () => {
+    assert.equal(says('goblet_squat', '50x10 50x10 50x10'), 'ready heavier 60');
+    assert.equal(says('trap_bar_dl', '150x10 150x10 150x10 150x10'), 'ready heavier 160');
+    assert.equal(says('reverse_lunge', '20x10 20x10 20x10'), 'ready heavier 25');
+    // 10% less, down to a whole 5 lb, and never to nothing.
+    for (const [from, to] of [[100, 90], [105, 90], [115, 100], [45, 40], [20, 15], [10, 5]])
+      assert.equal(says('db_shoulder_press', `${from}x5`), 'short lighter ' + to);
+    assert.equal(says('db_shoulder_press', '5x5'), 'short stay 5 8');
+    assert.equal(says('db_shoulder_press', 'x5'), 'short lighter', 'no weight typed, so no number');
+    assert.equal(says('db_shoulder_press', 'x10 x10 x10'), 'ready heavier');
+    // A single number is both ends of the range. Kettlebells move by the bell.
+    assert.equal(says('kb_swing', '35x8 35x8 35x8'), 'ready heavier');
+    assert.equal(says('kb_swing', '35x8 35x8 35x7'), 'short stay 35 8');
+    assert.equal(says('kb_swing', '35x8 35x8 35x5'), 'short lighter');
+  });
+
+  test('lifts 4: help runs backward; holds and bodyweight have no weight to add', () => {
+    assert.equal(says('pullups', '50x10 50x10 50x10'), 'ready lessHelp 45');
+    assert.equal(says('pullups', '60x10 50x10 55x10'), 'ready lessHelp 45', 'from the least help');
+    assert.equal(says('pullups', '50x6 50x5 50x3'), 'short lighter 55', 'more help');
+    assert.equal(says('pullups', '3x10 3x10 3x10'), 'ready lessHelp 0');
+    assert.equal(says('pullups', '0x10 0x10 0x10'), 'ready harder');
+    assert.equal(says('pullups', 'x10 x10 x10'), 'ready lessHelp', 'blank help is not zero help');
+    assert.equal(says('plank', 'x45 x50 x45'), 'ready longer');
+    assert.equal(says('plank', 'x45 x40 x10'), 'short stay  30');
+    assert.equal(says('push_up', 'x20 x20 x20'), 'ready harder');
+    assert.equal(says('push_up', 'x20 x12 x5'), 'short stay  12');
+    // The Bodyweight style plans box squats with no weight, though the list says Dumbbell.
+    assert.equal(lifts([rec('box_squat', 'x15 x15 x15')])[0].eq, 'Bodyweight');
+    assert.equal(says('box_squat', 'x15 x15 x15'), 'ready harder');
+  });
+
+  test('lifts 5: no status outside the plan or without a range, and cardio is left out', () => {
+    const clean = lifts([rec('kb_clean_press', '35x8 35x8 35x8')])[0];
+    assert.deepEqual([clean.eq, clean.range, clean.status, clean.step, clean.sets.length], ['Kettlebell', null, null, null, 3]);
+    const split = plan(wo.WO_PROGRAM_BODYSPLIT, wo.WO_PROGRAM_BODYSPLIT, wo.WO_PROGRAM_BODYSPLIT);
+    assert.equal(lifts([rec('pullups', '50x10 50x10')], split)[0].status, null, '4×max has no range');
+    assert.deepEqual(lifts([rec('cardio_intervals', 'x15'), rec('step_mill', 'x15'), rec('gone', '10x8'), rec('constructor', '10x8')]), []);
+    assert.deepEqual(lifts([]), []); assert.deepEqual(workoutLifts(null, TODAY, HOME, wo.WO_EXERCISES, wo._woEquip), []);
+  });
+
+  test('lifts 6: the last session counts, and today waits for a completed lifting workout', () => {
+    const items = [rec('db_bench', '90x8 90x8 90x8 90x8', '2026-01-12'), rec('db_bench', '100x3'), rec('db_bench', '10x1', '2026-01-29'),
+      rec('db_bench', '100x- -', '2026-01-26'), rec('db_bench', '10x1', ''), rec('db_bench', '110x8 110x8 110x8 110x6', TODAY)];
+    assert.deepEqual(lifts(items).map(r => r.date), [MON]);
+    const done = [{ id: 'w', type: 'lift', date: TODAY, end: TODAY + 'T18:00:00-05:00' }];
+    const frozen = JSON.stringify(items);
+    assert.deepEqual(lifts(items, HOME, done).map(r => r.date + ' ' + r.status), [TODAY + ' track']);
+    assert.equal(JSON.stringify(items), frozen, 'inputs are untouched');
+  });
+
+  test('lifts 7: an exercise planned on two days uses the range of the day it was done', () => {
+    const two = week([{ id: 'push_up', sets: '4×10–20' }], [], [{ id: 'push_up', sets: '3×12–15' }]);
+    const range = date => lifts([rec('push_up', 'x12', date)], two)[0].range.hi;
+    assert.deepEqual([range('2026-01-19'), range('2026-01-23'), range('2026-01-24')], [20, 15, 20]);
+  });
+
+  test('lifts 8: short first, then on track, ready and no status', () => {
+    const rows = lifts([rec('kb_clean_press', '35x8', '2026-01-23'), rec('db_bench', '100x8 100x8 100x8 100x8'), rec('goblet_squat', '50x8 50x8 50x8'),
+      rec('pullups', '50x7 50x7 50x7', '2026-01-21'), rec('face_pull', '30x5', '2026-01-21')]);
+    assert.deepEqual(rows.map(r => r.ex), ['face_pull', 'pullups', 'goblet_squat', 'db_bench', 'kb_clean_press']);
+  });
+
+  test('lifts 9: every planned set text gives a range, apart from max sets', () => {
+    const all = tables.slice(2).flatMap(n => wo[n]).flatMap(d => d.exercises).filter(e => wo._woEquip(e.id) !== 'Cardio');
+    for (const e of all) {
+      const { range } = lifts([rec(e.id, '10x1')], week([e], [], []))[0];
+      if (/max/.test(e.sets)) { assert.equal(range, null); continue; }
+      assert.ok(range && range.n > 0 && range.lo > 0 && range.hi >= range.lo, e.id + ' ' + e.sets);
+    }
+  });
+}

@@ -688,6 +688,96 @@ function _woSetCompare(a, b, help){
   return (help ? b.w - a.w : a.w - b.w) || a.r - b.r;
 }
 
+// Where each lift stands, for the Patterns tab (docs/plans/fitness-dashboard.md,
+// step 6). days = the plan's seven days from Monday, { exercises: [{ id, sets, eq }] }.
+// kinds = WO_EXERCISES (help, timed) and equip = _woEquip, both in legacy.js.
+// Looks at each exercise's last session. As in workoutTrends, today's sets wait for
+// a completed lifting record. Sets with no reps, undated sessions and cardio are
+// left out. Returns, Short first, then On track, Ready and no status:
+//   [{ ex, eq, date, help, timed, sets: [{ w, r }], range: { n, lo, hi }|null, status, step }]
+// Only the plan's own sets set the status, so a set added from Week coach can't.
+//   'short' - the last one is under the range
+//   'ready' - every planned set was done and reached the top
+//   'track' - anything else. null - not in the plan, or no range ('4×max')
+// step = { do, w, r }, for the page to put into words. w is null when no weight was
+// typed or there is nothing to work out:
+//   stay (at w until r) | lighter (to w; more help when help) | aim (for r) |
+//   allSets (r = how many) | heavier (to w; kettlebells: w null, one bell up) |
+//   lessHelp (to w) | harder (no weight to add) | longer (a hold)
+var WO_BIG_STEP = ['goblet_squat', 'box_squat', 'leg_press', 'trap_bar_dl', 'db_deadlift', 'rdl'];   // 10 lb, the rest 5
+function workoutLifts(history, today, days, kinds, equip){
+  var todayDone = workoutSessions({ workouts: history && history.workouts })
+    .some(function(w){ return w.type === 'lift' && w.date === today; });
+  var last = Object.create(null);
+  ((history && history.items) || []).forEach(function(r){
+    if(!r || !Array.isArray(r.sets) || !/^\d{4}-\d{2}-\d{2}$/.test(r.date || '')) return;
+    if(r.date > today || (r.date === today && !todayDone)) return;
+    if(!Object.prototype.hasOwnProperty.call(kinds, r.ex) || equip(r.ex) === 'Cardio') return;
+    if(!r.sets.some(function(s){ return s && +s.r > 0; })) return;
+    if(!last[r.ex] || r.date > last[r.ex].date) last[r.ex] = r;
+  });
+  var order = { short: 0, track: 1, ready: 2 };
+  return Object.keys(last).map(function(ex){
+    var rec = last[ex], kind = kinds[ex], slot = _woSlotFor(days, ex, rec.date);
+    var row = { ex: ex, eq: slot ? equip(ex, ex, slot.eq) : equip(ex), date: rec.date, help: !!kind.help, timed: !!kind.timed,
+                sets: _woDoneSets(rec.sets), range: slot ? _woRange(slot.sets) : null, status: null, step: null };
+    if(!row.range) return row;
+    // By place, not by count: a blank second set doesn't let an added one stand in.
+    var mine = _woDoneSets(rec.sets.slice(0, row.range.n));
+    if(!mine.length) return row;
+    var end = mine[mine.length - 1], top = mine.every(function(s){ return s.r >= row.range.hi; });
+    row.status = end.r < row.range.lo ? 'short' : top && mine.length >= row.range.n ? 'ready' : 'track';
+    row.step = row.status === 'short' ? _woShortStep(row, end)
+      : row.status === 'ready' ? _woReadyStep(row, mine)
+      : top ? { do: 'allSets', w: null, r: row.range.n } : { do: 'aim', w: null, r: row.range.hi };
+    return row;
+  }).sort(function(a,b){
+    var x = a.status ? order[a.status] : 3, y = b.status ? order[b.status] : 3;
+    return x - y || (a.date !== b.date ? (a.date < b.date ? 1 : -1) : a.ex < b.ex ? -1 : 1);
+  });
+}
+// The sets with reps. w is null when no weight was typed.
+function _woDoneSets(sets){
+  return sets.filter(function(s){ return s && +s.r > 0; })
+    .map(function(s){ return { w: s.w === '' || s.w == null || isNaN(+s.w) ? null : +s.w, r: +s.r }; });
+}
+// The plan's slot for an exercise. When two days have it, the one it was done on.
+function _woSlotFor(days, ex, date){
+  var p = date.split('-'), at = (new Date(+p[0], +p[1] - 1, +p[2]).getDay() + 6) % 7, first = null, same = null;
+  days.forEach(function(d, i){
+    d.exercises.forEach(function(e){
+      if(e.id !== ex) return;
+      first = first || e;
+      if(i === at) same = same || e;
+    });
+  });
+  return same || first;
+}
+// '3×6–10 each' -> { n: 3, lo: 6, hi: 10 }. '3×8' -> 8 and 8. '4×max' -> null.
+function _woRange(sets){
+  var m = /^(\d+)×\s*(\d+)(?:[–-](\d+))?/.exec(sets || '');
+  return m ? { n: +m[1], lo: +m[2], hi: +(m[3] || m[2]) } : null;
+}
+// 1 or 2 reps under: stay. 3 or more: about 10% easier, to a whole 5 lb. Holds and
+// bodyweight moves have no weight to take off, so they stay.
+function _woShortStep(row, end){
+  var stay = { do: 'stay', w: end.w, r: row.range.lo };
+  if(row.range.lo - end.r < 3 || row.timed || row.eq === 'Bodyweight') return stay;
+  if(row.eq === 'Kettlebell' || end.w === null) return { do: 'lighter', w: null, r: null };
+  var w = row.help ? Math.ceil(end.w * 11 / 50) * 5 : Math.floor(end.w * 9 / 50) * 5;
+  return w > 0 ? { do: 'lighter', w: w, r: null } : stay;
+}
+function _woReadyStep(row, mine){
+  if(row.timed) return { do: 'longer', w: null, r: null };
+  // From the hardest set: the most weight, or the least help.
+  var typed = mine.filter(function(s){ return s.w !== null; }).map(function(s){ return s.w; });
+  var w = !typed.length ? null : row.help ? Math.min.apply(null, typed) : Math.max.apply(null, typed);
+  if(row.eq === 'Bodyweight' || (row.help && w === 0)) return { do: 'harder', w: null, r: null };
+  if(row.help) return { do: 'lessHelp', w: w === null ? null : Math.max(0, w - 5), r: null };
+  if(row.eq === 'Kettlebell' || w === null) return { do: 'heavier', w: null, r: null };
+  return { do: 'heavier', w: w + (WO_BIG_STEP.indexOf(row.ex) !== -1 ? 10 : 5), r: null };
+}
+
 // Reconcile a local state snapshot against a cloud snapshot. Returns ONLY the
 // fields it owns (the synced arrays + both merged tombstone maps) for the
 // caller to Object.assign onto state. Pure — never mutates its inputs.
@@ -793,7 +883,7 @@ function reconcileLifetimeCounter(inMemory, loadedValue, arrayFloor){
 // there; under Node's CommonJS loader it exposes the pure functions for
 // test/sync-merge.test.mjs.
 if(typeof module!=='undefined' && module.exports){
-  module.exports = { workoutHistoryImportable, workoutHistoryFromLog, mergeWorkoutHistory, sameWorkoutHistory, workoutHistoryCount, workoutSessions, workoutSummary, workoutLiftDays, workoutCoachWeek, workoutPlanSets, workoutAddedSets, workoutCoach, workoutTrends, workoutCardio, mergeWorkoutLog, _syncItemTime, mergeById, mergeTombstones, _dropTombstoned, mergeProjects, reconcileSync, reconcileLifetimeCounter, mergeDeviceHeartbeats, DEVICE_HEARTBEAT_MAX, SYNC_ACTIVE_ARRAYS, SYNC_UNION_ARRAYS,
+  module.exports = { workoutHistoryImportable, workoutHistoryFromLog, mergeWorkoutHistory, sameWorkoutHistory, workoutHistoryCount, workoutSessions, workoutSummary, workoutLiftDays, workoutCoachWeek, workoutPlanSets, workoutAddedSets, workoutCoach, workoutTrends, workoutLifts, workoutCardio, mergeWorkoutLog, _syncItemTime, mergeById, mergeTombstones, _dropTombstoned, mergeProjects, reconcileSync, reconcileLifetimeCounter, mergeDeviceHeartbeats, DEVICE_HEARTBEAT_MAX, SYNC_ACTIVE_ARRAYS, SYNC_UNION_ARRAYS,
                      mergeTombstoneFloor, isStaleForFloor, SYNC_VERSION, TOMBSTONE_STALE_MARGIN_MS,
                      pruneAllowed, pruneTombstones, TOMBSTONE_MAX_AGE_MS, DEVICE_IGNORE_STALE_DAYS };
 }
