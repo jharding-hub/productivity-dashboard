@@ -2070,6 +2070,35 @@ test('panels: a new one starts hidden, and an older build cannot hide it again',
     for (const e of [null, {}]) assert.deepEqual(workoutLiftDays(e, TODAY), { week: 0, last: 0 });
   });
 
+  test('week coach 1: Monday to Sunday, and a Sunday shows the week that starts the next day', () => {
+    const { workoutCoachWeek } = require('../public/sync-merge.js');
+    const week = ['2026-01-05', '2026-01-06', '2026-01-07', '2026-01-08', '2026-01-09', '2026-01-10', '2026-01-11'];
+    for (const d of ['2026-01-05', '2026-01-07', '2026-01-10', '2026-01-04']) assert.deepEqual(workoutCoachWeek(d), week);
+    assert.equal(workoutCoachWeek('2026-01-11')[0], '2026-01-12');
+    // Across a month, a year and both clock changes.
+    assert.deepEqual([workoutCoachWeek('2025-12-31')[0], workoutCoachWeek('2025-12-31')[6]], ['2025-12-29', '2026-01-04']);
+    assert.deepEqual([workoutCoachWeek('2026-03-08')[0], workoutCoachWeek('2026-03-04')[6]], ['2026-03-09', '2026-03-08']);
+    assert.deepEqual([workoutCoachWeek('2026-11-01')[0], workoutCoachWeek('2026-10-28')[6]], ['2026-11-02', '2026-11-01']);
+  });
+
+  test('week coach 2: every planned exercise has one muscle, and the sets add up', () => {
+    const { workoutPlanSets } = require('../public/sync-merge.js');
+    const src = readFileSync(new URL('../public/legacy.js', import.meta.url), 'utf8');
+    const names = ['WO_PROGRAM', 'WO_PROGRAM_BODYSPLIT', 'WO_PROGRAM_BODYWEIGHT', 'WO_PROGRAM_KETTLEBELL', 'WO_MUSCLES'];
+    const vars = names.map(n => src.match(new RegExp('^var ' + n + '=[\\s\\S]*?^[\\]}];', 'm'))[0]).join('\n');
+    const wo = new Function(vars + ';return {' + names.join(',') + '};')();
+    const planned = names.slice(0, 4).flatMap(n => wo[n]).flatMap(d => d.exercises);
+    const listed = Object.values(wo.WO_MUSCLES).flat();
+    assert.equal(new Set(listed).size, listed.length, 'an exercise is in two lists');
+    assert.deepEqual([...new Set(planned.map(e => e.id))].filter(id => !listed.includes(id)), []);
+    for (const e of planned) assert.ok(parseInt(e.sets, 10) > 0, e.id + ' has no set count');
+    // Primary for days A and B, Kettlebell for day C.
+    const week = [wo.WO_PROGRAM[0], wo.WO_PROGRAM[1], wo.WO_PROGRAM_KETTLEBELL[2]].flatMap(d => d.exercises);
+    assert.deepEqual(workoutPlanSets(week, wo.WO_MUSCLES).map(m => m.name + ' ' + m.sets), [
+      'Hamstrings and glutes 11', 'Back 9', 'Quads 9', 'Shoulders 9', 'Chest 7', 'Calves 3', 'Biceps 2', 'Triceps 2']);
+    assert.ok(workoutPlanSets([], wo.WO_MUSCLES).every(m => m.sets === 0));
+  });
+
   test('results 7: the panel draws the week and last workout, escaped, and skips a redraw', () => {
     const src = readFileSync(new URL('../public/legacy.js', import.meta.url), 'utf8');
     const fn = src.match(/^function renderFitness\(\)\{[\s\S]*?^\}/m)[0];

@@ -1,6 +1,6 @@
 # Larger fitness dashboard
 
-Status: plan approved by Joe (2026-12-27). Steps 1 to 3 built. Next: step 4.
+Status: plan approved by Joe (2026-12-27). Steps 1 to 4 built. Next: step 5.
 
 This repo is public, and the design holds Joe's real numbers. Never put weights,
 reps, workout dates or health data from the design, a backup or the app in this
@@ -82,7 +82,7 @@ Sources:
 | 1 | Arrow and full page, with this week and last workout | Opus 5.6, medium | Done 2026-12-27 |
 | 2 | Today tab | Opus 5.6, medium | Done 2026-12-27 |
 | 3 | Log tab | Sonnet 5.6, medium | Done 2026-12-27, Joe checked it live |
-| 4 | Week coach: the week and sets per muscle | Opus 5.6, high | Not started |
+| 4 | Week coach: the week and sets per muscle | Opus 5.6, high | Done 2026-12-27, not yet checked by Joe |
 | 5 | Week coach: Add buttons | Opus 5.6, high | Not started |
 | 6 | Patterns: lift table | Opus 5.6, high | Not started |
 | 7 | Patterns: headline and 10-day row | Sonnet 5.6, medium | Not started |
@@ -133,6 +133,14 @@ no incline or speed. The arrow always opens on Today.
   glutes, reverse lunge as quads, clean and press as shoulders). Show Joe the list.
 
 Check: the days match the Workout screen.
+
+As built: `WeekTab` in `FitnessDashboard.jsx`. The muscle list Joe approved is
+`WO_MUSCLES` in `legacy.js`; a test fails if a planned exercise is missing from it.
+Core, carries, cardio, halo, get-up, windmill and gladiator aren't counted.
+`workoutCoachWeek` and `workoutPlanSets` in `sync-merge.js` do the sums. "Each side"
+is one set. An exercise swapped on the Workout screen isn't saved, so the planned one
+counts. Walk days say "Active recovery", like the Workout screen, not the design's
+"Cardio". The "Optional additions" card comes with step 5.
 
 ### Step 5: Week coach, Add buttons
 - Suggest sets for muscles under 10, using exercises already in the plan.

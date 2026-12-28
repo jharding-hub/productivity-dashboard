@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 const NA = 'n/a';
 const LIFT_DAYS = 3;   // lifting days a week in WO_DAYS
+const SET_TARGET = 10; // sets a week for each muscle
 const ENERGY = { high: 'High', good: 'Good', low: 'Low', crashed: 'Crash' };   // as in EnergyMoodModal
 
 // { sessions, days } or null while this account's workouts aren't loaded.
@@ -26,14 +27,15 @@ function dayLabel(ymd, opts = { weekday: 'short', month: 'short', day: 'numeric'
 }
 
 // One planned day by its place in WO_DAYS (0 = Monday), named for the style
-// chosen on the Workout screen: { type, name }.
+// chosen on the Workout screen: { type, name, exercises }.
 function plannedDay(index) {
   const day = window.WO_DAYS[index];
-  if (day.type === 'walk') return { type: 'walk', name: 'Active recovery' };
-  if (day.type !== 'lift') return { type: 'rest', name: 'Rest day' };
+  if (day.type === 'walk') return { type: 'walk', name: 'Active recovery', exercises: [] };
+  if (day.type !== 'lift') return { type: 'rest', name: 'Rest day', exercises: [] };
   const chosen = (window.state.workoutTracks || {})['ABC'[day.prog]];
   const track = window.WO_TRACKS[chosen] || window.WO_TRACKS.primary;
-  return { type: 'lift', name: track.program[day.prog].name.replace(/ \(.*\)$/, '') };
+  const program = track.program[day.prog];
+  return { type: 'lift', name: program.name.replace(/ \(.*\)$/, ''), exercises: program.exercises };
 }
 
 // Today's place in WO_DAYS (0 = Monday).
@@ -211,8 +213,57 @@ function LogTab() {
   );
 }
 
+// The planned week and the sets it gives each muscle. These are the plan's sets, not
+// logged ones. An exercise swapped on the Workout screen isn't saved, so it can't count.
+function WeekTab() {
+  // An older cached sync-merge.js can lack workoutPlanSets.
+  const ready = window.WO_DAYS && window.WO_TRACKS && window.WO_MUSCLES && window.state
+    && typeof window.workoutPlanSets === 'function';
+  if (!ready) return <p className="fit-empty">Your week will show here. Reload the page if it doesn't.</p>;
+  const dates = window.workoutCoachWeek(window._woLocalDayKey());
+  const days = dates.map((date, i) => ({ date, ...plannedDay(i) }));
+  const muscles = window.workoutPlanSets(days.flatMap(d => d.exercises), window.WO_MUSCLES);
+  const long = { month: 'long', day: 'numeric' };
+
+  return (
+    <>
+      <div className="fd-heading">
+        <h2>Week coach</h2>
+        <span className="fd-note">{dayLabel(dates[0], long)} to {dayLabel(dates[6], long)}</span>
+      </div>
+      <ul className="fd-week">
+        {days.map(d => (
+          <li key={d.date} className="fd-card fd-day">
+            <span className="fd-note">{dayLabel(d.date, { weekday: 'short' })} {dayLabel(d.date, { day: 'numeric' })}</span>
+            <span className="fd-day-plan">{d.name}</span>
+          </li>
+        ))}
+      </ul>
+      <section className="fd-card">
+        <h3 className="fd-card-title">Sets your current plan gives each muscle</h3>
+        <p className="fd-note fd-sets-note">
+          Sets a week, against a target of {SET_TARGET}. Each exercise counts toward one muscle. Core, carries and cardio aren't counted.
+        </p>
+        <ul className="fd-sets">
+          {muscles.map(m => (
+            <li key={m.name}>
+              <div className="fd-sets-row">
+                <span>{m.name}</span>
+                <span className="fd-note">{m.sets} of {SET_TARGET} sets</span>
+              </div>
+              <div className="fd-bar" aria-hidden="true">
+                <div style={{ width: Math.min(100, m.sets / SET_TARGET * 100) + '%' }} />
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </>
+  );
+}
+
 // A tab is listed only once it is built.
-const TABS = [['today', 'Today', TodayTab], ['log', 'Log', LogTab]];
+const TABS = [['today', 'Today', TodayTab], ['log', 'Log', LogTab], ['week', 'Week coach', WeekTab]];
 
 export default function FitnessDashboard({ open, onClose }) {
   const [_tick, setTick] = useState(0); // only forces a redraw

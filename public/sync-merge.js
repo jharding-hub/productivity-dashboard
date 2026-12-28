@@ -540,6 +540,28 @@ function _woMonday(today, weeksBack){
   return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 }
 
+// The seven days Week coach shows, Monday first (YYYY-MM-DD). On a Sunday that is
+// the week starting the next day.
+function workoutCoachWeek(today){
+  var p = today.split('-'), sunday = new Date(+p[0], +p[1]-1, +p[2]).getDay() === 0;
+  var m = _woMonday(today, sunday ? -1 : 0).split('-');
+  return [0,1,2,3,4,5,6].map(function(i){
+    var d = new Date(+m[0], +m[1]-1, +m[2] + i);
+    return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  });
+}
+
+// Planned sets per muscle, most first: [{ name, sets }]. exercises = the week's
+// program slots ({ id, sets:'3×8 each' }). muscles = { name: [exercise ids] }, where
+// '' holds the ones that aren't counted. "Each side" is still one set.
+function workoutPlanSets(exercises, muscles){
+  return Object.keys(muscles).filter(Boolean).map(function(name){
+    return { name: name, sets: exercises.reduce(function(sum, ex){
+      return sum + (muscles[name].indexOf(ex.id) !== -1 ? parseInt(ex.sets, 10) || 0 : 0);
+    }, 0) };
+  }).sort(function(a,b){ return b.sets - a.sets; });
+}
+
 // Cardio totals from finished sessions: this week, and the last 4 weeks (this one
 // and the three before, Monday to Sunday), also split by type, most minutes first.
 // mi is only what was typed. It is never worked out from speed.
@@ -708,7 +730,7 @@ function reconcileLifetimeCounter(inMemory, loadedValue, arrayFloor){
 // there; under Node's CommonJS loader it exposes the pure functions for
 // test/sync-merge.test.mjs.
 if(typeof module!=='undefined' && module.exports){
-  module.exports = { workoutHistoryImportable, workoutHistoryFromLog, mergeWorkoutHistory, sameWorkoutHistory, workoutHistoryCount, workoutSessions, workoutSummary, workoutLiftDays, workoutTrends, workoutCardio, mergeWorkoutLog, _syncItemTime, mergeById, mergeTombstones, _dropTombstoned, mergeProjects, reconcileSync, reconcileLifetimeCounter, mergeDeviceHeartbeats, DEVICE_HEARTBEAT_MAX, SYNC_ACTIVE_ARRAYS, SYNC_UNION_ARRAYS,
+  module.exports = { workoutHistoryImportable, workoutHistoryFromLog, mergeWorkoutHistory, sameWorkoutHistory, workoutHistoryCount, workoutSessions, workoutSummary, workoutLiftDays, workoutCoachWeek, workoutPlanSets, workoutTrends, workoutCardio, mergeWorkoutLog, _syncItemTime, mergeById, mergeTombstones, _dropTombstoned, mergeProjects, reconcileSync, reconcileLifetimeCounter, mergeDeviceHeartbeats, DEVICE_HEARTBEAT_MAX, SYNC_ACTIVE_ARRAYS, SYNC_UNION_ARRAYS,
                      mergeTombstoneFloor, isStaleForFloor, SYNC_VERSION, TOMBSTONE_STALE_MARGIN_MS,
                      pruneAllowed, pruneTombstones, TOMBSTONE_MAX_AGE_MS, DEVICE_IGNORE_STALE_DAYS };
 }

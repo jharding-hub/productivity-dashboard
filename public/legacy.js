@@ -14983,6 +14983,22 @@ var WO_EQUIPMENT={
   'Bodyweight':['pushup_weighted','dips_chest','dip','wall_sit','pullup','ring_row','nordic_curl','bench_dip','plank','side_plank','dead_bug','ab_wheel','hanging_knee_raise','chin_up','push_up','incline_push_up','decline_push_up','diamond_push_up','pike_push_up','handstand_hold','inverted_row','bw_squat','jump_squat','pistol_progression','lunge_bw','jump_lunge','glute_bridge','single_leg_glute_bridge','burpee','mountain_climber','bear_crawl','crab_walk','high_knees','jumping_jack','box_jump','jump_rope','overhand_hang','hollow_hold','tabata_burpees','tabata_mountain_climbers','emom_squats','amrap_full_body','sprint_intervals'],
   'Cardio':['step_mill','cardio_intervals']
 };
+// -- Muscle each planned exercise counts toward (docs/plans/fitness-dashboard.md) --
+// For the Week coach tab. One muscle each, agreed with Joe 2026-12-27. The first
+// word in `muscles` is not a safe guide: trap bar deadlift lists quads first.
+// Every exercise in a WO_TRACKS program belongs in exactly one list. '' = not
+// counted (core, carries, cardio, warm-ups, full-body stabilizer moves).
+var WO_MUSCLES={
+  'Hamstrings and glutes':['trap_bar_dl','db_deadlift','rdl','single_leg_rdl','kb_swing','single_leg_glute_bridge'],
+  'Back':['pullups','chest_supported_row','cable_row','bent_over_row','lat_pulldown','inverted_row','kb_renegade_row'],
+  'Quads':['goblet_squat','leg_press','reverse_lunge','bulgarian_split','bw_squat','box_squat','step_ups'],
+  'Shoulders':['db_shoulder_press','lateral_raise','face_pull','rear_delt_fly','pike_push_up','kb_clean_press'],
+  'Chest':['db_bench','db_incline','cable_fly','push_up'],
+  'Calves':['standing_calf_raise'],
+  'Biceps':['db_bicep_curl','hammer_curl'],
+  'Triceps':['db_tricep_ext','close_grip_bench','skull_crusher_ez','tricep_pushdown','diamond_push_up'],
+  '':['plank','dead_bug','pallof_press','hollow_hold','farmer_carry','overhand_hang','cardio_intervals','kb_halo','kb_turkish_getup','kb_windmill','kb_gladiator']
+};
 // slotEq overrides the label for a program slot's own exercise only (the
 // Bodyweight + HIIT track does some dumbbell and machine moves without weight).
 function _woEquip(exId,primaryId,slotEq){
