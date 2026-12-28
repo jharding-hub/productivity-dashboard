@@ -36,11 +36,16 @@ function plannedDay(index) {
   return { type: 'lift', name: track.program[day.prog].name.replace(/ \(.*\)$/, '') };
 }
 
+// Today's place in WO_DAYS (0 = Monday).
+function dayIndex(ymd) {
+  const p = ymd.split('-');
+  return (new Date(+p[0], +p[1] - 1, +p[2]).getDay() + 6) % 7;
+}
+
 // The headline, and which day its button opens (none when nothing is planned).
 function readPlan(today, sessions) {
   if (!window.WO_DAYS || !window.WO_TRACKS || !window.state) return null;
-  const p = today.split('-');
-  const index = (new Date(+p[0], +p[1] - 1, +p[2]).getDay() + 6) % 7;
+  const index = dayIndex(today);
   const next = (index + 1) % 7;
   const now = plannedDay(index), then = plannedDay(next);
   // Logged sets with no "Workout Completed" tick have no name. That workout may
@@ -138,8 +143,80 @@ function TodayTab() {
   );
 }
 
+// Incline and speed as typed. A dash when this cardio type records neither.
+function inclineAndSpeed(cardio) {
+  const type = cardio && window.WO_CARDIO && window.WO_CARDIO[cardio.type];
+  if (!type || !type.fields.some(f => f[0] === 'inc' || f[0] === 'mph')) return '—';
+  const out = [];
+  // The elliptical's incline is a machine setting, not a percentage.
+  if (cardio.inc) out.push(cardio.type === 'cardio_elliptical' ? 'incline ' + cardio.inc : cardio.inc + '%');
+  if (cardio.mph) out.push(cardio.mph + ' mph');
+  return out.join(', ') || 'Not logged';
+}
+
+function LogTab() {
+  const today = window._woLocalDayKey();
+  const workouts = readWorkouts(today);
+  const recent = (workouts ? workouts.sessions : []).filter(w => w.type === 'cardio').slice(0, 4);
+
+  return (
+    <>
+      <div className="fd-heading">
+        <h2>Log</h2>
+        <span className="fd-note">Lifting and cardio are logged on the Workout screen.</span>
+      </div>
+      {window.WO_DAYS && (
+        <button type="button" className="btn btn-accent fd-hero-btn fd-log-btn" onClick={() => openWorkout(dayIndex(today))}>
+          Open Workout
+        </button>
+      )}
+      <section className="fd-card">
+        <h3 className="fd-card-title">Average heart rate</h3>
+        <div className="fd-tile-value is-na">{NA}</div>
+      </section>
+      <section className="fd-card">
+        <h3 className="fd-card-title">Recent cardio</h3>
+        {recent.length ? (
+          <div className="fd-scroll">
+            <table className="fd-table">
+              <thead>
+                <tr>
+                  <th scope="col">Day</th>
+                  <th scope="col">Type</th>
+                  <th scope="col">Length</th>
+                  <th scope="col">Average heart rate</th>
+                  <th scope="col">Peak</th>
+                  <th scope="col">Incline and speed</th>
+                </tr>
+              </thead>
+              <tbody>
+                {recent.map((w, i) => (
+                  <tr key={w.date + w.name + i}>
+                    <th scope="row">{dayLabel(w.date)}</th>
+                    <td>{w.name.replace(/^Cardio: /, '') || 'Cardio'}</td>
+                    <td>{w.min ? w.min + ' min' : 'No length'}</td>
+                    <td className="fd-note">{NA}</td>
+                    <td className="fd-note">{NA}</td>
+                    <td>{inclineAndSpeed(w.cardio)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="fit-empty">Your cardio sessions will show here.</p>
+        )}
+      </section>
+    </>
+  );
+}
+
+// A tab is listed only once it is built.
+const TABS = [['today', 'Today', TodayTab], ['log', 'Log', LogTab]];
+
 export default function FitnessDashboard({ open, onClose }) {
   const [_tick, setTick] = useState(0); // only forces a redraw
+  const [tab, setTab] = useState('today');
   const refresh = useCallback(() => setTick(t => t + 1), []);
 
   // The small panel redraws whenever workouts change, including a sync from
@@ -168,15 +245,30 @@ export default function FitnessDashboard({ open, onClose }) {
 
   if (!open) return null;
 
+  const Current = TABS.find(t => t[0] === tab)[2];
+  // The arrow always opens on Today.
+  const close = () => { setTab('today'); onClose(); };
+
   return (
     <div className="fd-page" role="dialog" aria-modal="true" aria-label="Personal Wellness">
       <div className="fd-header pd-topbar">
-        <button type="button" className="fd-back" onClick={onClose}>
+        <button type="button" className="fd-back" onClick={close}>
           <span aria-hidden="true">←</span> Dashboard
         </button>
         <h1 className="fd-title">Personal Wellness</h1>
       </div>
-      <div className="fd-body"><div className="fd-inner"><TodayTab /></div></div>
+      <div className="fd-body">
+        <div className="fd-inner">
+          <nav className="fd-tabs" aria-label="Personal Wellness sections">
+            {TABS.map(([id, label]) => (
+              <button type="button" key={id} className="fd-tab" aria-current={tab === id ? 'page' : undefined} onClick={() => setTab(id)}>
+                {label}
+              </button>
+            ))}
+          </nav>
+          <Current />
+        </div>
+      </div>
     </div>
   );
 }

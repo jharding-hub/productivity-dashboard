@@ -1,6 +1,6 @@
 # Larger fitness dashboard
 
-Status: plan approved by Joe (2026-12-27). Steps 1 and 2 built. Next: step 3.
+Status: plan approved by Joe (2026-12-27). Steps 1 to 3 built. Next: step 4.
 
 This repo is public, and the design holds Joe's real numbers. Never put weights,
 reps, workout dates or health data from the design, a backup or the app in this
@@ -81,7 +81,7 @@ Sources:
 |---|---|---|---|
 | 1 | Arrow and full page, with this week and last workout | Opus 5.6, medium | Done 2026-12-27 |
 | 2 | Today tab | Opus 5.6, medium | Done 2026-12-27 |
-| 3 | Log tab | Sonnet 5.6, medium | Not started |
+| 3 | Log tab | Sonnet 5.6, medium | Done 2026-12-27 |
 | 4 | Week coach: the week and sets per muscle | Opus 5.6, high | Not started |
 | 5 | Week coach: Add buttons | Opus 5.6, high | Not started |
 | 6 | Patterns: lift table | Opus 5.6, high | Not started |
@@ -117,6 +117,11 @@ opened until a reload, as its own day menu always has.
 - Recent cardio table: day, length, incline and speed. Heart rate shows "n/a".
 
 Check: open Workout from the tab, close it, and land back on the tab.
+
+As built: `LogTab` in `FitnessDashboard.jsx`, with a Today/Log tab bar (add each new
+tab to `TABS`). The button opens Workout on today's day. The table shows the last
+four cardio sessions of every type (Joe, 2026-12-27), with a dash where a type has
+no incline or speed. The arrow always opens on Today.
 
 ### Step 4: Week coach, the week and sets per muscle
 - Monday to Sunday. On a Sunday, show the week that starts the next day, as the
