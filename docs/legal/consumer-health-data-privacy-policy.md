@@ -2,7 +2,7 @@
 
 **Version:** 1.1
 **Effective date:** August 7, 2026
-**Last updated:** September 20, 2026
+**Last updated:** December 27, 2026
 **Contact:** medicjth@gmail.com
 
 This is a **separate, standalone policy** required by the Washington My Health My Data Act
@@ -70,8 +70,9 @@ policy to cover.
 Your tasks, projects, notes, reminders, calendar blocks and settings are ordinary productivity
 content, covered by the main [Privacy Policy](privacy-policy.md). Your account holds no streak,
 adherence or consistency score of any kind, so there is no such behavioural record to describe
-here. Gym and workout routines record exercise selections you make, not measurements about your
-body, and we do not use them to infer anything about your health.
+here. Gym and workout routines record the exercises you choose and what you log for them, such as
+weights, reps, times, and cardio minutes and distance. These describe what you did, not measurements
+of your body, and we do not use them to infer anything about your health.
 
 ## 3. Why we collect it, and nothing else
 

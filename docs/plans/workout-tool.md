@@ -1,7 +1,6 @@
 # Workout tool and Personal Wellness panel
 
-Status: steps 1 to 8 of 10 built, 1 to 6 checked on the web (2026-12-27). Step 9 is in
-two parts: 9a (the panel) is built, next is 9b (health privacy page wording).
+Status: steps 1 to 9 of 10 built, 1 to 6 checked on the web (2026-12-27). Next: step 10.
 Still to check: start and end times at Joe's next real lifting workout (step 7),
 and Start and Finish at the next real cardio session (step 8).
 Still to check after the next web workout: an export should show it in
@@ -35,7 +34,7 @@ data, backups or keys in this file, in tests or in commits. Use made-up numbers.
 | 6 | Equipment labels, "lb of help", "sec" | Sonnet 5.6, medium | Done |
 | 7 | Done button per set, start and end times | Opus 5.6, medium | Built |
 | 8 | Cardio entry | Opus 5.6, medium | Built |
-| 9 | Add the Personal Wellness panel with its Workout button | Opus 5.6, medium | |
+| 9 | Add the Personal Wellness panel with its Workout button | Opus 5.6, medium | Built |
 | 10 | Fill the panel with results | Opus 5.6, high | |
 
 Still owed on step 2: after Joe's next workout on the web app, read a new export
@@ -240,7 +239,10 @@ Completed" checkbox:
 
 ## Step 9: Personal Wellness panel
 Two parts, one commit each: 9a the panel (built), 9b the privacy page wording
-(draft the sentence and get Joe's OK first).
+(built, Joe approved the text; no attorney has reviewed it).
+- 9b as built: edit `docs/legal/*.md`, then run `node scripts/render-legal-docs.js`,
+  which writes the pages in `public/`. Never edit those pages by hand. The main
+  privacy policy (3.2) still says "workout selections".
 - 9a as built: panel id `fitness`, in `ALL_PANELS`, `MOBILE_PANELS`,
   `PAGER_PANELS` and `src/app-body.html`, right after Notes. Step 10 fills
   `#fitnessResults`. The phone rail label is "Wellness". `initPanelVisibility()`
@@ -253,8 +255,6 @@ Two parts, one commit each: 9a the panel (built), 9b the privacy page wording
 - The panel id `wellness` is taken by the hidden Grounding Session, and there is
   a separate Wellness Wheel. Use a different id.
 - New panels start hidden. Joe turns it on in Settings.
-- `public/health-privacy.html` says workout routines record exercise selections,
-  "not measurements about your" body. Check that wording with Joe.
 
 ## Step 10: fill the panel
 Suggested start: workouts this week, last workout, strength trends (lower is
