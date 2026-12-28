@@ -21,6 +21,7 @@ import ToolKitPanel from './components/ToolKitPanel';
 import LandingLogin from './components/LandingLogin';
 import StatusBar from './components/StatusBar';
 import ProjectDashboard from './components/ProjectDashboard';
+import FitnessDashboard from './components/FitnessDashboard';
 
 let legacyLoaded = false;
 
@@ -31,6 +32,7 @@ export default function App() {
   // Which project the page should land on. null = open the picker with nothing
   // selected (how the Projects panel has always opened it).
   const [initialProjectId, setInitialProjectId] = useState(null);
+  const [fitnessOpen, setFitnessOpen] = useState(false);
 
   useEffect(() => {
     if (!ref.current || legacyLoaded) return;
@@ -73,6 +75,10 @@ export default function App() {
           setProjectDashboardOpen(true);
           return;
         }
+        if (panelKey === 'fitness') {
+          setFitnessOpen(true);
+          return;
+        }
         if (origOpen) origOpen(panelKey);
       };
       // Picking a project anywhere in legacy.js (dashboard cards included)
@@ -112,6 +118,7 @@ export default function App() {
         initialProjectId={initialProjectId}
         onClose={() => setProjectDashboardOpen(false)}
       />
+      <FitnessDashboard open={fitnessOpen} onClose={() => setFitnessOpen(false)} />
     </>
   );
 }

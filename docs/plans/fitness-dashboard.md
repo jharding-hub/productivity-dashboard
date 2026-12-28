@@ -1,6 +1,6 @@
 # Larger fitness dashboard
 
-Status: plan approved by Joe (2026-12-27). Nothing built yet. Next: step 1.
+Status: plan approved by Joe (2026-12-27). Step 1 built. Next: step 2.
 
 This repo is public, and the design holds Joe's real numbers. Never put weights,
 reps, workout dates or health data from the design, a backup or the app in this
@@ -79,7 +79,7 @@ Sources:
 
 | Step | What | Model, effort | Status |
 |---|---|---|---|
-| 1 | Arrow and full page, with this week and last workout | Opus 5.6, medium | Not started |
+| 1 | Arrow and full page, with this week and last workout | Opus 5.6, medium | Done 2026-12-27 |
 | 2 | Today tab | Opus 5.6, medium | Not started |
 | 3 | Log tab | Sonnet 5.6, medium | Not started |
 | 4 | Week coach: the week and sets per muscle | Opus 5.6, high | Not started |
@@ -91,6 +91,10 @@ Sources:
 ### Step 1: arrow and full page
 Check: the arrow opens the page and "← Dashboard" closes it, on computer and
 phone. The small panel looks the same as before. Projects still opens.
+
+As built: `src/components/FitnessDashboard.jsx`, styles `.fd-*` in `src/app.css`,
+z-index 1040. No timeline banner. It redraws when the small panel redraws (it
+watches `#fitnessResults`), because a workout sync sends no `centerpost-state-change`.
 
 ### Step 2: Today tab
 - Headline from the plan ("Rest day. Push workout tomorrow."). Leave out the
