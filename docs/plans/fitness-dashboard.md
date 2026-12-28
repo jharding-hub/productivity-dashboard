@@ -1,0 +1,171 @@
+# Larger fitness dashboard
+
+Status: plan approved by Joe (2026-12-27). Nothing built yet. Next: step 1.
+
+This repo is public, and the design holds Joe's real numbers. Never put weights,
+reps, workout dates or health data from the design, a backup or the app in this
+file, in code, in tests or in commits. Use made-up numbers.
+
+Design: https://claude.ai/artifact/UMT7dRnbwRFqtpeAnQC435 (private to Joe). Pages
+are under `project/`: Main (Today), Workout and Cardio (Log), Week (Week coach),
+Patterns, Swaps (Next 2 weeks). Relabel is already built. FitnessTest and
+Experiments are parked. Its numbers and advice are typed-in samples: copy the
+layout, never the values.
+
+Joe's instruction: "I want it to open like the projects panel. when I click into
+the arrow at the top right, it opens the whole page to show the metrics as planned
+in the design phase."
+
+## How to work on this
+- One step at a time. Explain the step in plain English and wait for Joe's "go".
+- One small commit per step. Joe pushes, and Joe ships the iPhone build.
+- `docs/plans/workout-tool.md` holds the data rules already agreed. They still apply.
+- Use the Read and Edit tools for `public/legacy.js`. Bash commands that name it
+  have been refused by a privacy plugin.
+- Mark each finished step in `public/panels.html`, in the same commit.
+- A web push does not update the iPhone app. It needs its own TestFlight build.
+
+## Decisions
+Joe, 2026-12-27:
+- A number Centerpost can't read yet keeps its place in the layout and shows
+  "n/a" until it is connected.
+- Tapping Add (Week coach) or Accept (Next 2 weeks) changes the Workout screen for
+  that day. It is not only a note on the calendar.
+
+Part of the approved plan:
+- The small Personal Wellness panel stays as it is, plus the arrow.
+- All logging stays on the existing Workout screen. The Log tab opens it.
+- A lift that misses its rep range by 1 or 2 reps: stay at that weight. By 3 or
+  more: about 10% lighter. (The design set these by hand.)
+- A tab appears only once it is built, so no empty tab goes live.
+
+## How it opens
+- The Projects arrow does not use the shared pop-up (`.panel-overlay`). `src/App.jsx`
+  wraps `window.openPanelOverlay` and, for `projects`, opens
+  `src/components/ProjectDashboard.jsx` as a full page. Do the same for `fitness`
+  with a new component, on computer and phone alike.
+- Arrow markup: copy the `.expand-btn` from `data-panel="projects"` in
+  `src/app-body.html`. Keep `data-tile="0"`: no tile mode for this panel.
+- Closing: a "← Dashboard" button at the top left, like Projects.
+- Layering: the Projects page is z-index 1200 and the Workout screen
+  (`.modal-blur-overlay`) is 1100. The fitness page must sit below 1100, or Workout
+  opens behind it. It must also sit above `.panel-overlay` (1000).
+- Copy from ProjectDashboard: the `centerpost-state-change` refresh, the body scroll
+  lock, and the notch clearance (`.pd-topbar`).
+- Do not touch the 629px desktop row height.
+
+## What each tab can show
+
+| Tab | Centerpost's own data | "n/a" for now |
+|---|---|---|
+| Today | Today's and tomorrow's plan, energy check-in, workouts this week, last three workouts with length | Sleep, HRV, resting heart rate, steps, active calories, weight, food, average heart rate |
+| Log | Button to Workout, recent cardio with length, incline and speed | Heart rate chart, average and peak columns |
+| Week coach | 7-day plan, sets per muscle against 10, suggested additions | None |
+| Patterns | Last sets, rep range, status and next step per lift, headline, 10-day workout row | Steps, resting heart rate and HRV rows |
+| Next 2 weeks | 14-day calendar, lifting suggestions | Protein, sleep and HRV cards (no Accept button) |
+
+Sources:
+- Workouts and sets: the `workoutHistory` doc, held in `_woHist`. Call
+  `_woHistoryCapture()` first, as `renderFitness()` does. Existing sums:
+  `workoutSessions`, `workoutSummary`, `workoutTrends`, `workoutCardio` in
+  `public/sync-merge.js`.
+- The plan: `WO_DAYS`, `WO_TRACKS`, and `state.workoutTracks` for the style chosen
+  for each lifting day.
+- Energy: `state.moodLog`, matched by local day.
+- New sums go in `public/sync-merge.js` as pure functions, with cases in
+  `test/sync-merge.test.mjs`.
+
+## Steps
+
+| Step | What | Model, effort | Status |
+|---|---|---|---|
+| 1 | Arrow and full page, with this week and last workout | Opus 5.6, medium | Not started |
+| 2 | Today tab | Opus 5.6, medium | Not started |
+| 3 | Log tab | Sonnet 5.6, medium | Not started |
+| 4 | Week coach: the week and sets per muscle | Opus 5.6, high | Not started |
+| 5 | Week coach: Add buttons | Opus 5.6, high | Not started |
+| 6 | Patterns: lift table | Opus 5.6, high | Not started |
+| 7 | Patterns: headline and 10-day row | Sonnet 5.6, medium | Not started |
+| 8 | Next 2 weeks | Opus 5.6, high | Not started |
+
+### Step 1: arrow and full page
+Check: the arrow opens the page and "← Dashboard" closes it, on computer and
+phone. The small panel looks the same as before. Projects still opens.
+
+### Step 2: Today tab
+- Headline from the plan ("Rest day. Push workout tomorrow."). Leave out the
+  design's resting heart rate sentence. The button opens Workout on that day.
+- Eight tiles in the design's order, "n/a" where there is no data, then Food (n/a)
+  and the last three workouts.
+- "Workouts this week, 1 of 3" counts lifting days against the plan's three, and
+  its label says lifting. The small panel counts every workout.
+
+Check: the count and the last three workouts match what Joe did.
+
+### Step 3: Log tab
+- A button opens the Workout screen on top. Closing it returns to the page.
+- Recent cardio table: day, length, incline and speed. Heart rate shows "n/a".
+
+Check: open Workout from the tab, close it, and land back on the tab.
+
+### Step 4: Week coach, the week and sets per muscle
+- Monday to Sunday. On a Sunday, show the week that starts the next day, as the
+  design does.
+- Sets per muscle count the plan's sets, not logged ones, for the styles Joe has
+  chosen. Target 10.
+- Each exercise counts toward one muscle. That needs its own small list: the first
+  word in `muscles` is not enough (trap bar deadlift counts as hamstrings and
+  glutes, reverse lunge as quads, clean and press as shoulders). Show Joe the list.
+
+Check: the days match the Workout screen.
+
+### Step 5: Week coach, Add buttons
+- Suggest sets for muscles under 10, using exercises already in the plan.
+- Add saves the choice, tags the day and adds the set rows on the Workout screen
+  for that day. Tapping again removes it, but never hides a set already logged.
+- Settle first how the saved choice syncs between two devices, with a test for it.
+- An older iPhone build won't show the added rows.
+- Check whether `docs/legal/consumer-health-data-privacy-policy.md` needs wording
+  about suggestions made from workouts. Joe approves any change.
+
+Check: add a set, reload, and see it on the tab and on the Workout screen.
+
+### Step 6: Patterns, lift table
+- Status from the last session: Short when the last set is under the rep range,
+  Ready when every set is at the top of it, On track otherwise.
+- Next step: Ready adds weight by the rule already in the program (5 lb upper,
+  10 lb squat and hinge, one bell size for kettlebells). Short follows the rule
+  under Decisions. On track aims for the top of the range.
+- Assisted pull-up is reversed: lower help is better, so "lighter" means more help.
+  Timed moves are in seconds.
+- An exercise outside Joe's current plan has no rep range: show its last sets and
+  no status.
+
+Check: three lifts match their "Last time" lines on the Workout screen.
+
+### Step 7: Patterns, headline and 10-day row
+- The headline names the lifts that are ready for more weight.
+- Four rows as designed. Workout is filled. The other three show "n/a".
+
+Check: the workout days are right.
+
+### Step 8: Next 2 weeks
+- 14 days from the same Monday as Week coach. Lifting cards come from the step 6
+  statuses and the step 5 additions. Accept works the way Add does.
+- Protein, sleep and HRV cards keep their place and show "n/a", with no Accept.
+- Check every research citation against its source before it goes live. Leave out
+  any that can't be confirmed.
+
+Check: accepting a card marks the right days and changes the Workout screen.
+
+## Later, and only if Joe decides: Apple Health
+Not a build step. Centerpost reads nothing from Apple Health today, and section 3.10
+of `docs/legal/privacy-policy.md` says so. Filling the "n/a" spots for sleep, heart
+rate, HRV, steps and calories would need iPhone app work, new privacy wording and a
+TestFlight build. Weight and food may need another source.
+
+## Done when
+- The arrow opens the page on computer and phone, and all five tabs are there.
+- Every number comes from Joe's own data or shows "n/a". No design sample is left.
+- An added or accepted set shows on the Workout screen on the right day.
+- The iPhone app has it through its own TestFlight build.
