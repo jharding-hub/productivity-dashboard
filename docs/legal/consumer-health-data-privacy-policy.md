@@ -2,7 +2,7 @@
 
 **Version:** 1.1
 **Effective date:** August 7, 2026
-**Last updated:** December 27, 2026
+**Last updated:** December 28, 2026
 **Contact:** medicjth@gmail.com
 
 This is a **separate, standalone policy** required by the Washington My Health My Data Act
@@ -72,7 +72,9 @@ content, covered by the main [Privacy Policy](privacy-policy.md). Your account h
 adherence or consistency score of any kind, so there is no such behavioural record to describe
 here. Gym and workout routines record the exercises you choose and what you log for them, such as
 weights, reps, times, and cardio minutes and distance. These describe what you did, not measurements
-of your body, and we do not use them to infer anything about your health.
+of your body, and we do not use them to infer anything about your health. Centerpost also compares
+your last logged sets with your plan's rep range to suggest a next step, such as adding weight; your
+device works this out each time you look, and the suggestion is never saved.
 
 ## 3. Why we collect it, and nothing else
 

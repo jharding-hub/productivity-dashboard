@@ -1,6 +1,6 @@
 # Larger fitness dashboard
 
-Status: plan approved by Joe (2026-12-27). Steps 1 to 5 and 6a built. Next: step 6b.
+Status: plan approved by Joe (2026-12-27). Steps 1 to 6 built. Next: step 7.
 
 This repo is public, and the design holds Joe's real numbers. Never put weights,
 reps, workout dates or health data from the design, a backup or the app in this
@@ -84,7 +84,7 @@ Sources:
 | 3 | Log tab | Sonnet 5.6, medium | Done 2026-12-27, Joe checked it live |
 | 4 | Week coach: the week and sets per muscle | Opus 5.6, high | Done 2026-12-27, Joe checked it live |
 | 5 | Week coach: Add buttons (5a saving and syncing, 5b the card and Workout rows) | Opus 5.6, high | Done 2026-12-28, Joe checked it live |
-| 6 | Patterns: lift table (6a the rules, 6b the tab) | Opus 5.6, high | 6a done 2026-12-28, 6b not started |
+| 6 | Patterns: lift table (6a the rules, 6b the tab) | Opus 5.6, high | Done 2026-12-28, not yet checked live by Joe |
 | 7 | Patterns: headline and 10-day row | Sonnet 5.6, medium | Not started |
 | 8 | Next 2 weeks | Opus 5.6, high | Not started |
 
@@ -209,8 +209,16 @@ returns each lift's sets, range, status and a `step` code; 6b turns the code int
 `days` is the seven planned days from Monday (`plannedDay` gives each one's exercises).
 A planned lift with no logged sets is not returned. Cardio is left out.
 
-Before 6b goes live: show Joe one sentence for the health privacy page about using
-logged sets to suggest the next weight. Joe approves the wording.
+6b as built: `PatternsTab` in `FitnessDashboard.jsx` turns the step codes into words and
+shows the date under each lift's last sets. On a phone each lift stacks, so the next step
+never sits off to the side. Two things to know:
+- The last session counts even when it has only one set, as on the Workout screen. The
+  lift then says to do all its sets.
+- A third set logged for a 2-set exercise (biceps, triceps) doesn't count.
+
+Joe approved a sentence in section 2 of the health privacy page (2026-12-28): the
+suggestion is worked out on the device and never saved. Step 8 must keep that true, or
+change the sentence: an accepted card would save something based on it.
 
 ### Step 7: Patterns, headline and 10-day row
 - The headline names the lifts that are ready for more weight.

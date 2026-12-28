@@ -314,8 +314,116 @@ function WeekTab({ refresh }) {
   );
 }
 
+const STATUS = { short: 'Short', track: 'On track', ready: 'Ready' };
+
+// The last sets as on the Workout screen: "100 × 8, 8, 7", or "90 × 8, 100 × 6"
+// when the weight changed (each set stays on one line). No weight typed: just the
+// reps, or seconds for a hold.
+function setsText({ sets, help, timed }) {
+  const unit = help ? ' lb of help' : '';
+  const reps = sets.map(s => s.r).join(', ');
+  if (sets.every(s => s.w === null)) return reps + (timed ? ' sec' : ' reps');
+  const text = sets.every(s => s.w === sets[0].w)
+    ? sets[0].w + unit + ' × ' + reps
+    : sets.map(s => (s.w === null ? '?' : s.w) + unit + '\u00a0×\u00a0' + s.r).join(', ');
+  return text + (timed ? ' sec' : '');
+}
+
+function rangeText({ range, timed }) {
+  if (!range) return '—';
+  return (range.lo === range.hi ? range.lo : range.lo + ' to ' + range.hi) + (timed ? ' sec' : '');
+}
+
+// The step codes from workoutLifts, in words.
+function stepText({ step, eq, help, timed }) {
+  const { w, r } = step;
+  const lb = w + (help ? ' lb of help' : '');
+  const goal = timed ? 'reach ' + r + ' sec' : 'get ' + r;
+  switch (step.do) {
+    case 'stay': return w === null ? 'Stay with it until you ' + goal : 'Stay at ' + lb + ' until you ' + goal;
+    case 'lighter':
+      if (w !== null) return (help ? 'Go up to ' : 'Drop to ') + lb;
+      if (eq === 'Kettlebell') return 'Go down one kettlebell';
+      return help ? 'Use about 10% more help' : 'Go about 10% lighter';
+    case 'aim': return 'Aim for ' + r + (timed ? ' sec' : '') + ' on every set';
+    case 'allSets': return 'Do all ' + r + ' sets';
+    case 'heavier':
+      if (w !== null) return 'Go up to ' + lb;
+      return eq === 'Kettlebell' ? 'Go up one kettlebell' : 'Go up a little in weight';
+    case 'lessHelp':
+      if (w === null) return 'Use 5 lb less help';
+      return w ? 'Drop to ' + lb : 'Try it with no help';
+    case 'longer': return 'Go for longer';
+    default: return 'Try a harder version';
+  }
+}
+
+// Where each lift stands after its last session. The rules are in workoutLifts.
+function PatternsTab() {
+  // An older cached sync-merge.js can lack workoutLifts.
+  const ready = window.WO_DAYS && window.WO_TRACKS && window.WO_EXERCISES && window.state
+    && typeof window.workoutLifts === 'function' && typeof window._woEquip === 'function';
+  const today = ready && window._woLocalDayKey();
+  const loaded = ready && readWorkouts(today);
+  const days = ready ? window.WO_DAYS.map((_, i) => plannedDay(i)) : [];
+  const lifts = loaded ? window.workoutLifts(window._woHist, today, days, window.WO_EXERCISES, window._woEquip) : [];
+  const planned = ex => days.some(d => d.exercises.some(e => e.id === ex));
+
+  return (
+    <>
+      <div className="fd-heading">
+        <h2>Patterns</h2>
+        <span className="fd-note">Your last logged workouts</span>
+      </div>
+      <section className="fd-card">
+        <h3 className="fd-card-title">Where each lift stands</h3>
+        {lifts.length ? (
+          <table className="fd-table fd-lifts">
+            <thead>
+              <tr>
+                <th scope="col">Exercise</th>
+                <th scope="col">Equipment</th>
+                <th scope="col">Last time, lb and reps</th>
+                <th scope="col">Rep range</th>
+                <th scope="col">Next step</th>
+              </tr>
+            </thead>
+            <tbody>
+              {lifts.map(l => (
+                <tr key={l.ex}>
+                  <th scope="row">{window.WO_EXERCISES[l.ex].name}</th>
+                  <td className="fd-lift-eq">{l.eq}</td>
+                  <td className="fd-lift-sets">
+                    {setsText(l)}
+                    <div className="fd-note">{dayLabel(l.date, { month: 'short', day: 'numeric' })}</div>
+                  </td>
+                  <td className="fd-lift-range">{rangeText(l)}</td>
+                  <td className="fd-lift-next">
+                    {l.status ? (
+                      <>
+                        <div className={'fd-status is-' + l.status}>{STATUS[l.status]}</div>
+                        {stepText(l)}
+                      </>
+                    ) : (
+                      <span className="fd-note">{planned(l.ex) ? 'No rep range in your plan' : 'Not in your current plan'}</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <p className="fit-empty">
+            {loaded ? 'Log sets on the Workout screen and each lift will show here.' : "Your lifts will show here. Reload the page if they don't."}
+          </p>
+        )}
+      </section>
+    </>
+  );
+}
+
 // A tab is listed only once it is built.
-const TABS = [['today', 'Today', TodayTab], ['log', 'Log', LogTab], ['week', 'Week coach', WeekTab]];
+const TABS = [['today', 'Today', TodayTab], ['log', 'Log', LogTab], ['week', 'Week coach', WeekTab], ['patterns', 'Patterns', PatternsTab]];
 
 export default function FitnessDashboard({ open, onClose }) {
   const [_tick, setTick] = useState(0); // only forces a redraw
