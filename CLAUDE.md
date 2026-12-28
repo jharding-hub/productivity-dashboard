@@ -69,7 +69,7 @@ Two repos:
 - Clean build artifacts:     make clean   -> rm -rf dist node_modules/.cache
 - vite.config.js `base` must stay correct or the deployed page renders blank
   (React never mounts). This has bitten me before.
-- Tests: 19 `npm run test:*` scripts. For anything without a test, also verify
+- Tests: 20 `npm run test:*` scripts. For anything without a test, also verify
   in the browser with `make dev`. Area each one covers:
   - test:sync — MANDATORY for any merge/tombstone change
   - test:sync-e2e — two-client sync (needs Firestore emulator)
@@ -90,6 +90,7 @@ Two repos:
   - test:firebase-version — npm Firebase pin matches every CDN address
   - test:legacy-hash — hashed legacy.js name and its meta tag
   - test:boot-guard — one reload when a build file fails mid-deploy
+  - test:legacy-ready — Sign In / Sign Up clicked before legacy.js loads
 
 ## Sync invariants — read before touching delete/complete or the merge
 - Deletion and completion are durable, SYNCED FACTS, never the mere absence of
