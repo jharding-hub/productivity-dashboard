@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 // Watch and food numbers for the Personal Wellness page, from the owner-only
 // /fitness-data route on jarvis (docs/plans/athletedata-link.md). They live in
@@ -6,7 +6,10 @@ import { useEffect, useState } from 'react';
 // never send them to Axis. Every other account gets a 403 and keeps "n/a".
 
 const FRESH_MS = 10 * 60 * 1000;
-let cache = null; // { key, at, value }
+const BACK_MS = 2 * 60 * 1000;
+const LIMIT_MS = 45 * 1000;
+let cache = null;   // { key, at, value }, the last good answer
+let pending = null; // { key, promise }, the request now running
 
 async function ask(user, path) {
   const token = await user.getIdToken();
@@ -39,27 +42,71 @@ export async function connectWatch() {
   }
 }
 
+// One request at a time: a second ask while one is running shares its answer.
+// Gives up after LIMIT_MS, so a request lost while the phone slept can't block
+// every later one.
+function fetchOnce(user, today, key) {
+  if (pending && pending.key === key) return pending.promise;
+  const mine = { key };
+  const limit = new Promise((_ok, no) => { setTimeout(no, LIMIT_MS, new Error('timeout')); });
+  mine.promise = Promise.race([load(user, today), limit]).catch(() => ({ error: true })).then(next => {
+    // A failed refresh is not kept, so the next check tries again.
+    if (!next.error && !next.connect) cache = { key, at: Date.now(), value: next };
+    if (pending === mine) pending = null;
+    return next;
+  });
+  pending = mine;
+  return mine.promise;
+}
+
+// { data, connect, error, at, busy, reload }. While the page is open and on
+// screen the numbers reload every FRESH_MS, and on coming back to the app when
+// they are older than BACK_MS. reload() asks right away. The old numbers stay up
+// during a reload and after a failed one.
 export function useWatchData(open) {
-  const [value, setValue] = useState({});
+  const [state, setState] = useState({});
+  const checkRef = useRef(null);
   useEffect(() => {
     if (!open) return;
-    const user = window.firebase && window.firebase.auth().currentUser;
-    if (!user || user.isAnonymous || !window.JARVIS_PROXY_URL) { setValue({}); return; }
-    const today = window._woLocalDayKey();
-    const key = user.uid + '|' + today;
-    if (cache && cache.key === key) {
-      setValue(cache.value); // shown at once, even while a newer copy loads
-      if (Date.now() - cache.at < FRESH_MS) return;
-    } else {
-      setValue({});
-    }
     let stopped = false;
-    load(user, today).catch(() => ({ error: true })).then(next => {
-      // A failed refresh is not kept, so the next open tries again.
-      if (!next.error && !next.connect) cache = { key, at: Date.now(), value: next };
-      if (!stopped) setValue(old => (next.error ? { ...old, error: true } : next));
-    });
-    return () => { stopped = true; };
+    let shown = null; // the account and day on screen
+    let lastTry = 0;  // so that a failure is not retried every minute
+
+    const check = async (minAge, auto) => {
+      const user = window.firebase && window.firebase.auth().currentUser;
+      if (!user || user.isAnonymous || !window.JARVIS_PROXY_URL) { shown = null; setState({}); return; }
+      const today = window._woLocalDayKey();
+      const key = user.uid + '|' + today;
+      const kept = cache && cache.key === key ? cache : null;
+      if (key !== shown) {
+        // First look, a new day or another account: never show the old numbers.
+        shown = key;
+        lastTry = 0;
+        setState(kept ? { ...kept.value, at: kept.at } : {});
+      }
+      if (auto && kept && !kept.value.data) return; // this account has no link
+      if (Date.now() - Math.max(kept ? kept.at : 0, lastTry) < minAge) return;
+      lastTry = Date.now();
+      setState(old => ({ ...old, busy: true }));
+      const next = await fetchOnce(user, today, key);
+      if (stopped || key !== shown) return;
+      setState(old => (next.error ? { ...old, busy: false, error: true } : { ...next, at: Date.now() }));
+    };
+
+    checkRef.current = () => check(0);
+    check(FRESH_MS);
+    const tick = setInterval(() => { if (!document.hidden) check(FRESH_MS, true); }, 60 * 1000);
+    const back = () => { if (!document.hidden) check(BACK_MS, true); };
+    document.addEventListener('visibilitychange', back);
+    window.addEventListener('focus', back);
+    return () => {
+      stopped = true;
+      checkRef.current = null;
+      clearInterval(tick);
+      document.removeEventListener('visibilitychange', back);
+      window.removeEventListener('focus', back);
+    };
   }, [open]);
-  return value;
+  const reload = useCallback(() => { if (checkRef.current) checkRef.current(); }, []);
+  return { ...state, reload };
 }

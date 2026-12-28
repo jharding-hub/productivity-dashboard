@@ -21,15 +21,21 @@ jarvis reads them from athletedata and passes them through.
 - Read only. The sign-in asks for read access only, and `READ_TOOLS` in
   `athletedata.js` lists the only requests jarvis can make. Add only tools that read.
 - Nothing is saved: not in KV, D1, Firestore, `window.state` or localStorage. The page
-  keeps the numbers in memory for up to 10 minutes. They never go to Axis or a log.
+  keeps the numbers in memory only. They never go to Axis or a log.
 - Every other account gets a 403 and keeps "n/a". The owner sees "n/a" and a Connect
   button until athletedata is connected, or when its access ends.
 - To end it: Settings, Connected apps on athletedata. It is listed as "Personal dashboard".
 - "Not synced" means the link works but athletedata has no number for that day.
 - A workout gets a heart rate only when it is the one lifting (or the one other)
   workout that day in Centerpost and on the watch (`workoutHeart` in `sync-merge.js`).
+- While the page is open and on screen it asks again every 10 minutes, and on coming
+  back to the app when the numbers are over 2 minutes old. The Refresh button asks right
+  away. The old numbers stay up during a check and after a failed one.
 
 ## Things to know
+- Food can reach athletedata from MyFitnessPal directly, checked about once an hour, or
+  through Apple Health. It counts one source a day. Since 2026-12-28 Joe's athletedata
+  account counts Apple Health first. If a meal is missing, compare the two there first.
 - Apple Health reaches athletedata when the iPhone sends it, sometimes hours late.
   Opening the athletedata app sends it sooner.
 - Weight arrives in kg and is shown in lb.

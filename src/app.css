@@ -3289,6 +3289,8 @@ body:has(#loginGate:not(.hidden)) :is(#statusBar,#mobileTabBar,#axis-assistant-r
 .fd-inner{display:flex;flex-direction:column;gap:16px;max-width:1160px;margin:0 auto;}
 .fd-heading{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;}
 .fd-heading h2{margin:0;font-family:'Fraunces',serif;font-size:calc(26px * var(--type-scale,1));font-weight:600;}
+.fd-watch{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;}
+.fd-refresh{min-width:104px;min-height:44px;}
 .fd-note{color:var(--text-dim);font-size:calc(14px * var(--type-scale,1));}
 .fd-card{padding:18px 20px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-sm);}
 .fd-hero{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;}

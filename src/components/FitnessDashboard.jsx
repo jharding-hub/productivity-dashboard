@@ -165,14 +165,29 @@ function ConnectCard() {
   );
 }
 
+const clock = at => new Date(at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+
+// How old the watch and food numbers are, and a button to ask again. "Watch data
+// from" is when the phone last sent data; "Checked" is when this page last asked.
 function WatchNote({ watch }) {
-  if (watch.error) return <span className="fd-note" role="status">Watch and food numbers couldn't load. Close this page and open it again to retry.</span>;
-  if (!watch.data || !watch.data.asOf) return null;
-  const at = new Date(watch.data.asOf);
-  const sameDay = at.toDateString() === new Date().toDateString();
+  if (!watch.data && !watch.error) return null; // still loading, or no link
+  const asOf = watch.data && watch.data.asOf && new Date(watch.data.asOf);
+  const sameDay = asOf && asOf.toDateString() === new Date().toDateString();
   return (
-    <span className="fd-note">
-      Watch data from {sameDay ? '' : at.toLocaleDateString(undefined, DATE) + ', '}{at.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
+    <span className="fd-watch">
+      {watch.error ? (
+        <span className="fd-note" role="status">
+          {watch.data ? "Couldn't update. These numbers are from " + clock(watch.at) + '.' : "Watch and food numbers couldn't load."}
+        </span>
+      ) : (
+        <span className="fd-note">
+          {asOf && 'Watch data from ' + (sameDay ? '' : asOf.toLocaleDateString(undefined, DATE) + ', ') + clock(asOf) + '. '}
+          Checked {clock(watch.at)}
+        </span>
+      )}
+      <button type="button" className="btn fd-refresh" aria-busy={!!watch.busy} onClick={watch.reload}>
+        {watch.busy ? 'Checking…' : 'Refresh'}
+      </button>
     </span>
   );
 }
