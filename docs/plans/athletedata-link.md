@@ -1,7 +1,7 @@
 # athletedata link
 
-Status: built 2026-12-28, not yet proven with the real sign-in. Joe deploys jarvis,
-then taps Connect on the page. The iPhone app needs its own TestFlight build.
+Status: built 2026-12-28 and live on the web. Joe connected it that day and the numbers
+show. The iPhone app needs its own TestFlight build.
 
 This repo is public. Never put a real health number in this file, code, tests or commits.
 
