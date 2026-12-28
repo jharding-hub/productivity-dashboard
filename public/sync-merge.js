@@ -520,6 +520,19 @@ function workoutSummary(history, today){
   return { week: week, last: all[0] || null };
 }
 
+// Days with lifting, Monday to Sunday: { week, last } for the week that holds
+// today and the one before. Two lifting records on one day are one lifting day.
+function workoutLiftDays(history, today){
+  var monday = _woMonday(today, 0), before = _woMonday(today, 1), seen = Object.create(null);
+  var out = { week: 0, last: 0 };
+  workoutSessions(history).forEach(function(w){
+    if(w.type !== 'lift' || w.date > today || w.date < before || seen[w.date]) return;
+    seen[w.date] = true;
+    out[w.date >= monday ? 'week' : 'last']++;
+  });
+  return out;
+}
+
 // The Monday of the week holding today, or of the week that many weeks earlier.
 function _woMonday(today, weeksBack){
   var p = today.split('-'), d = new Date(+p[0], +p[1]-1, +p[2]);
@@ -695,7 +708,7 @@ function reconcileLifetimeCounter(inMemory, loadedValue, arrayFloor){
 // there; under Node's CommonJS loader it exposes the pure functions for
 // test/sync-merge.test.mjs.
 if(typeof module!=='undefined' && module.exports){
-  module.exports = { workoutHistoryImportable, workoutHistoryFromLog, mergeWorkoutHistory, sameWorkoutHistory, workoutHistoryCount, workoutSessions, workoutSummary, workoutTrends, workoutCardio, mergeWorkoutLog, _syncItemTime, mergeById, mergeTombstones, _dropTombstoned, mergeProjects, reconcileSync, reconcileLifetimeCounter, mergeDeviceHeartbeats, DEVICE_HEARTBEAT_MAX, SYNC_ACTIVE_ARRAYS, SYNC_UNION_ARRAYS,
+  module.exports = { workoutHistoryImportable, workoutHistoryFromLog, mergeWorkoutHistory, sameWorkoutHistory, workoutHistoryCount, workoutSessions, workoutSummary, workoutLiftDays, workoutTrends, workoutCardio, mergeWorkoutLog, _syncItemTime, mergeById, mergeTombstones, _dropTombstoned, mergeProjects, reconcileSync, reconcileLifetimeCounter, mergeDeviceHeartbeats, DEVICE_HEARTBEAT_MAX, SYNC_ACTIVE_ARRAYS, SYNC_UNION_ARRAYS,
                      mergeTombstoneFloor, isStaleForFloor, SYNC_VERSION, TOMBSTONE_STALE_MARGIN_MS,
                      pruneAllowed, pruneTombstones, TOMBSTONE_MAX_AGE_MS, DEVICE_IGNORE_STALE_DAYS };
 }

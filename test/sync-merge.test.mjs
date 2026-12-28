@@ -2010,7 +2010,7 @@ test('panels: a new one starts hidden, and an older build cannot hide it again',
 
 // ── Personal Wellness results (docs/plans/workout-tool.md, step 10a) ─────
 {
-  const { workoutSummary, workoutSessions } = require('../public/sync-merge.js');
+  const { workoutSummary, workoutSessions, workoutLiftDays } = require('../public/sync-merge.js');
   // 2026-01-07 is a Wednesday. Its week runs from Monday the 5th to Sunday the 11th.
   const TODAY = '2026-01-07';
   const sets = (ex, date, s = [{ w: '10', r: '5' }]) => ({ id: ex + '|' + date, ex, date, sets: s });
@@ -2057,6 +2057,17 @@ test('panels: a new one starts hidden, and an older build cannot hide it again',
 
   test('results 6: an empty history is safe', () => {
     for (const h of [null, {}, { items: [], workouts: [] }]) assert.deepEqual(workoutSummary(h, TODAY), { week: { total: 0, lift: 0, cardio: 0, recovery: 0 }, last: null });
+  });
+
+  test('lift days: counts days, not records, for this week and last week only', () => {
+    const h = { items: [sets('a', '2026-01-04'), sets('a', '2026-01-07')], workouts: [
+      lift('2026-01-05'), lift('2026-01-05', { id: 'again' }),
+      lift('2025-12-29'), lift('2025-12-28'), lift('2026-01-09'),       // too old, and still ahead
+      { id: 'c', type: 'cardio', workoutName: 'Cardio: Running', date: '2026-01-06', end: '2026-01-06T20:00:00-05:00' },
+      { id: 'r', type: 'recovery', workoutName: 'Rest', date: '2026-01-06', timestamp: '2026-01-06T17:00:00Z' }] };
+    assert.deepEqual(workoutLiftDays(h, TODAY), { week: 2, last: 2 });
+    assert.deepEqual(workoutLiftDays(h, '2026-01-12'), { week: 0, last: 3 });
+    for (const e of [null, {}]) assert.deepEqual(workoutLiftDays(e, TODAY), { week: 0, last: 0 });
   });
 
   test('results 7: the panel draws the week and last workout, escaped, and skips a redraw', () => {

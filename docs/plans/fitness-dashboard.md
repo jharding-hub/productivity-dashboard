@@ -1,6 +1,6 @@
 # Larger fitness dashboard
 
-Status: plan approved by Joe (2026-12-27). Step 1 built. Next: step 2.
+Status: plan approved by Joe (2026-12-27). Steps 1 and 2 built. Next: step 3.
 
 This repo is public, and the design holds Joe's real numbers. Never put weights,
 reps, workout dates or health data from the design, a backup or the app in this
@@ -80,7 +80,7 @@ Sources:
 | Step | What | Model, effort | Status |
 |---|---|---|---|
 | 1 | Arrow and full page, with this week and last workout | Opus 5.6, medium | Done 2026-12-27 |
-| 2 | Today tab | Opus 5.6, medium | Not started |
+| 2 | Today tab | Opus 5.6, medium | Done 2026-12-27 |
 | 3 | Log tab | Sonnet 5.6, medium | Not started |
 | 4 | Week coach: the week and sets per muscle | Opus 5.6, high | Not started |
 | 5 | Week coach: Add buttons | Opus 5.6, high | Not started |
@@ -105,6 +105,12 @@ watches `#fitnessResults`), because a workout sync sends no `centerpost-state-ch
   its label says lifting. The small panel counts every workout.
 
 Check: the count and the last three workouts match what Joe did.
+
+As built: `TodayTab` in `FitnessDashboard.jsx`; the count is `workoutLiftDays` in
+`sync-merge.js` and counts days, not records. No tab bar yet: add it in step 3.
+Today's workout counts as done only once "Workout Completed" is ticked, so logged
+sets alone keep the button on today. The Workout screen remembers the last day
+opened until a reload, as its own day menu always has.
 
 ### Step 3: Log tab
 - A button opens the Workout screen on top. Closing it returns to the page.
