@@ -15522,6 +15522,19 @@ function setWorkoutTrack(dayLetter,trackId){
   toast('Switched to '+WO_TRACKS[trackId].name);
 }
 
+// Extra sets added to one exercise on one day, from the Week coach tab
+// (docs/plans/fitness-dashboard.md, step 5):
+//   state.workoutAdds['YYYY-MM-DD|exId'] = {n: extra sets, u: time of the tap}
+// Taking them off saves n:0. Never delete the key: another device would bring
+// the old number back. mergeWorkoutAdds (sync-merge.js) keeps the newer tap.
+function woSetAdd(date,exId,n){
+  if(!state.workoutAdds)state.workoutAdds={};
+  var key=date+'|'+exId,old=state.workoutAdds[key];
+  // Later than the tap it replaces, even if this device's clock runs behind.
+  state.workoutAdds[key]={n:n,u:Math.max(Date.now(),(old&&old.u||0)+1)};
+  save();
+}
+
 // Joe's progressive incline treadmill walk (Mon/Wed, before lifting). Knees
 // tolerate this well where jogging/sprinting does not, so it's the fixed
 // warm-up for Day A and Day B -- logged via the same woLog() path as

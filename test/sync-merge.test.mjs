@@ -1472,6 +1472,58 @@ test('FIX (new id + tombstone): the moved item exists once, only at its new loca
     assert.ok(!('workoutLog' in reconcileSync({}, {})));
   });
 
+  // Added sets (docs/plans/fitness-dashboard.md, step 5).
+  const adds = (a, b) => reconcileSync({ workoutAdds: a }, { workoutAdds: b }).workoutAdds;
+  const bothAdds = (a, b, want) => { assert.deepEqual(adds(a, b), want); assert.deepEqual(adds(b, a), want); };
+  const K = D1 + '|squat', K2 = D2 + '|row';
+
+  test('added sets 1: adds made on two devices are both kept', () => {
+    bothAdds({ [K]: { n: 1, u: 10 } }, { [K2]: { n: 3, u: 20 } }, { [K]: { n: 1, u: 10 }, [K2]: { n: 3, u: 20 } });
+    bothAdds({ [K]: { n: 1, u: 10 } }, undefined, { [K]: { n: 1, u: 10 } });
+  });
+
+  test('added sets 2: the newer tap wins, so a removal is not undone by an older copy', () => {
+    bothAdds({ [K]: { n: 0, u: 30 } }, { [K]: { n: 3, u: 10 } }, { [K]: { n: 0, u: 30 } });
+    bothAdds({ [K]: { n: 0, u: 30 } }, { [K]: { n: 3, u: 40 } }, { [K]: { n: 3, u: 40 } });
+    // A newer save of the whole state does not make an older tap win.
+    const out = reconcileSync({ _updatedAt: 99, workoutAdds: { [K]: { n: 3, u: 10 } } }, { _updatedAt: 1, workoutAdds: { [K]: { n: 0, u: 30 } } });
+    assert.equal(out.workoutAdds[K].n, 0);
+  });
+
+  test('added sets 3: ties and bad entries settle the same way on every device', () => {
+    bothAdds({ [K]: { n: 1, u: 10 } }, { [K]: { n: 3, u: 10 } }, { [K]: { n: 3, u: 10 } });
+    bothAdds({ [K]: null }, { [K]: { n: 2, u: 1 }, [K2]: 'x' }, { [K]: { n: 2, u: 1 } });
+    assert.ok(!('workoutAdds' in reconcileSync({}, {})), 'no adds, no key');
+  });
+
+  test('added sets 4: merging again changes nothing, inputs are untouched, the oldest days drop past 200', () => {
+    const a = { [K]: { n: 1, u: 10 } }, b = { [K]: { n: 0, u: 20 }, [K2]: { n: 2, u: 5 } };
+    const before = JSON.stringify([a, b]), once = adds(a, b);
+    assert.equal(JSON.stringify([a, b]), before);
+    assert.deepEqual(adds(once, b), once);
+    assert.deepEqual(adds(a, once), once);
+    const many = {};
+    for (let i = 0; i < 205; i++) many[(2000 + i) + '-01-01|squat'] = { n: 1, u: i };
+    const kept = Object.keys(adds(many, b));
+    assert.equal(kept.length, 200);
+    assert.ok(!kept.includes('2000-01-01|squat') && kept.includes('2204-01-01|squat'));
+  });
+
+  test('added sets 5: the REAL woSetAdd saves a removal that beats the add, even on a slow clock', () => {
+    const src = readFileSync(new URL('../public/legacy.js', import.meta.url), 'utf8');
+    const fn = src.match(/^function woSetAdd\([\s\S]*?^\}/m)[0];
+    let saves = 0;
+    const tap = (state, now, n) => new Function('state', 'save', 'Date', fn + ';woSetAdd("' + D1 + '","squat",' + n + ');')(state, () => { saves++; }, { now: () => now });
+    const phone = {}, mac = {};
+    tap(phone, 5000, 3);
+    assert.deepEqual(phone.workoutAdds, { [K]: { n: 3, u: 5000 } });
+    mac.workoutAdds = adds(mac.workoutAdds, phone.workoutAdds);
+    tap(mac, 1000, 0);   // this clock is behind the phone's
+    assert.equal(saves, 2);
+    assert.equal(adds(phone.workoutAdds, mac.workoutAdds)[K].n, 0);
+    assert.equal(adds(mac.workoutAdds, phone.workoutAdds)[K].n, 0);
+  });
+
   test('workout 11: the REAL logging code stamps sets, and the stamp survives a new day', () => {
     const src = readFileSync(new URL('../public/legacy.js', import.meta.url), 'utf8');
     const grab = n => { const m = src.match(new RegExp('^function ' + n + '\\([\\s\\S]*?^\\}', 'm')); assert.ok(m, n + ' found'); return m[0]; };

@@ -343,6 +343,26 @@ function mergeWorkoutLog(local, cloud, preferLocal){
   return out;
 }
 
+// ── Added sets (docs/plans/fitness-dashboard.md, step 5, 2026-12-28) ──────
+// workoutAdds = { 'YYYY-MM-DD|exId': { n: extra sets, u: ms of the tap } }.
+// n 0 = taken off again. Per key the newer tap wins. At the same instant the
+// larger n wins, so every device settles on the same answer. Only the newest
+// 200 keys are kept (they sort by day), which bounds the size without a clock.
+var WORKOUT_ADDS_MAX = 200;
+function mergeWorkoutAdds(local, cloud){
+  var out = {}, all = {};
+  [cloud || {}, local || {}].forEach(function(side){
+    Object.keys(side).forEach(function(k){
+      var a = side[k], b = all[k];
+      if(!a || typeof a !== 'object') return;
+      var au = a.u || 0, bu = b ? b.u || 0 : -1;
+      if(!b || au > bu || (au === bu && (a.n || 0) > (b.n || 0))) all[k] = a;
+    });
+  });
+  Object.keys(all).sort().slice(-WORKOUT_ADDS_MAX).forEach(function(k){ out[k] = all[k]; });
+  return out;
+}
+
 // ── Workout history (docs/plans/workout-tool.md, step 3c, 2026-12-27) ─────
 // workoutLog keeps two sessions per exercise. Every session is ALSO kept in its
 // own Firestore doc, users/{uid}/data/workoutHistory:
@@ -686,6 +706,7 @@ function reconcileSync(local, cloud, opts){
   if(local.workoutLog || cloud.workoutLog){
     out.workoutLog = mergeWorkoutLog(local.workoutLog, cloud.workoutLog, (local._updatedAt||0) > (cloud._updatedAt||0));
   }
+  if(local.workoutAdds || cloud.workoutAdds) out.workoutAdds = mergeWorkoutAdds(local.workoutAdds, cloud.workoutAdds);
   // Prune LAST: the arrays above were filtered with the full map, so an item
   // whose tombstone is past the window is still removed in the same merge
   // that forgets the tombstone.

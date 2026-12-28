@@ -1,6 +1,6 @@
 # Larger fitness dashboard
 
-Status: plan approved by Joe (2026-12-27). Steps 1 to 4 built. Next: step 5.
+Status: plan approved by Joe (2026-12-27). Steps 1 to 4 and 5a built. Next: step 5b.
 
 This repo is public, and the design holds Joe's real numbers. Never put weights,
 reps, workout dates or health data from the design, a backup or the app in this
@@ -83,7 +83,7 @@ Sources:
 | 2 | Today tab | Opus 5.6, medium | Done 2026-12-27 |
 | 3 | Log tab | Sonnet 5.6, medium | Done 2026-12-27, Joe checked it live |
 | 4 | Week coach: the week and sets per muscle | Opus 5.6, high | Done 2026-12-27, Joe checked it live |
-| 5 | Week coach: Add buttons | Opus 5.6, high | Not started |
+| 5 | Week coach: Add buttons (5a saving and syncing, 5b the card and Workout rows) | Opus 5.6, high | 5a done 2026-12-28, 5b not started |
 | 6 | Patterns: lift table | Opus 5.6, high | Not started |
 | 7 | Patterns: headline and 10-day row | Sonnet 5.6, medium | Not started |
 | 8 | Next 2 weeks | Opus 5.6, high | Not started |
@@ -152,6 +152,23 @@ counts. Walk days say "Active recovery", like the Workout screen, not the design
   about suggestions made from workouts. Joe approves any change.
 
 Check: add a set, reload, and see it on the tab and on the Workout screen.
+
+Rules Joe approved (2026-12-28):
+- An added set is for that date only. It doesn't repeat the next week.
+- One suggestion per muscle under 10, up to 3 extra sets. Biceps and triceps get 1,
+  because presses and pulls already work them.
+- Only exercises in the plan, on today or a later day that week.
+- No walk suggestion: the card only counts sets.
+
+5a as built: `woSetAdd(date, exId, n)` in `legacy.js` saves
+`state.workoutAdds['YYYY-MM-DD|exId'] = { n, u }`. Taking sets off saves n 0 and never
+deletes the key. `mergeWorkoutAdds` in `sync-merge.js` keeps the newer tap and the
+newest 200 keys. Nothing calls `woSetAdd` yet.
+
+For 5b: `_renderLogBlock` compares `rows` with last time's sets for the "Try 5 lb less
+help" line, so pass added rows without breaking that. The health privacy page says
+workouts aren't used to infer anything about health. These suggestions use only the
+plan. Step 6 uses logged sets, so look at the wording again there.
 
 ### Step 6: Patterns, lift table
 - Status from the last session: Short when the last set is under the rep range,

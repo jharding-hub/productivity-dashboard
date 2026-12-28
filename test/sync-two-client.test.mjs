@@ -151,6 +151,21 @@ describe('two-client sync via the real Firestore emulator', () => {
     assert.deepEqual(final.workoutLog.squat.cur.map(s => s.w + '/' + s.r), ['100/10', '110/8', '/']);
   });
 
+  it('added sets: a removal on one device survives a stale save from the other', async () => {
+    const A = deviceA(), B = deviceB(), K = '2026-01-05|squat', K2 = '2026-01-07|row';
+    await writeState(A, { workoutAdds: { [K]: { n: 3, u: 1000 } }, _updatedAt: 1000 });
+    const localB = await readState(B);
+
+    // A takes the sets off. B, still holding them, adds others and saves later.
+    await writeState(A, { workoutAdds: { [K]: { n: 0, u: 2000 } }, _updatedAt: 2000 });
+    localB.workoutAdds[K2] = { n: 1, u: 2500 };
+    localB._updatedAt = 2500;
+
+    await writeState(B, Object.assign({}, localB, reconcileSync(localB, await readState(B))));
+    const final = await readState(A);
+    assert.deepEqual(final.workoutAdds, { [K]: { n: 0, u: 2000 }, [K2]: { n: 1, u: 2500 } });
+  });
+
   it('workout history: two devices saving at once both land in the doc (made-up numbers)', async () => {
     const HIST = (db) => doc(db, 'users/alice/data/workoutHistory');
     const push = (db, mine) => runTransaction(db, async (tx) => {
