@@ -1524,6 +1524,34 @@ test('FIX (new id + tombstone): the moved item exists once, only at its new loca
     assert.equal(adds(mac.workoutAdds, phone.workoutAdds)[K].n, 0);
   });
 
+  // Accepted weights (step 8).
+  test('accepted weights: the newer tap wins, a removal holds, ties settle the same way', () => {
+    const t = (a, b) => reconcileSync({ workoutTargets: a }, { workoutTargets: b }).workoutTargets;
+    const both = (a, b, want) => { assert.deepEqual(t(a, b), want); assert.deepEqual(t(b, a), want); };
+    const low = { do: 'lighter', w: 45, u: 10 }, off = { do: '', w: null, u: 30 };
+    both({ [K]: low }, { [K2]: { do: 'heavier', w: 60, u: 5 } }, { [K]: low, [K2]: { do: 'heavier', w: 60, u: 5 } });
+    both({ [K]: off }, { [K]: low }, { [K]: off });
+    both({ [K]: { ...low, u: 40 } }, { [K]: off }, { [K]: { ...low, u: 40 } });
+    both({ [K]: low }, { [K]: { ...low, w: 50 } }, { [K]: { ...low, w: 50 } });
+    both({ [K]: low }, { [K]: null }, { [K]: low });
+    assert.ok(!('workoutTargets' in reconcileSync({}, {})), 'none, no key');
+  });
+
+  test('accepted weights: the REAL woSetTarget and woSetAdd save every day with one save', () => {
+    const src = readFileSync(new URL('../public/legacy.js', import.meta.url), 'utf8');
+    const fns = ['woSetTarget', 'woSetAdd'].map(n => src.match(new RegExp('^function ' + n + '\\([\\s\\S]*?^\\}', 'm'))[0]).join('\n');
+    let saves = 0;
+    const run = (state, now, call) => new Function('state', 'save', 'Date', fns + ';' + call)(state, () => { saves++; }, { now: () => now });
+    const s = {}, days = JSON.stringify([D1, D2]);
+    run(s, 5000, `woSetTarget(${days},"squat",{do:"lighter",w:45})`);
+    assert.deepEqual(s.workoutTargets, { [D1 + '|squat']: { do: 'lighter', w: 45, u: 5000 }, [D2 + '|squat']: { do: 'lighter', w: 45, u: 5000 } });
+    run(s, 1000, `woSetTarget(${days},"squat",null)`);   // a clock that runs behind
+    assert.deepEqual(s.workoutTargets[D2 + '|squat'], { do: '', w: null, u: 5001 });
+    run(s, 5000, `woSetAdd(${days},"squat",3)`);
+    assert.deepEqual(Object.values(s.workoutAdds), [{ n: 3, u: 5000 }, { n: 3, u: 5000 }]);
+    assert.equal(saves, 3);
+  });
+
   test('workout 11: the REAL logging code stamps sets, and the stamp survives a new day', () => {
     const src = readFileSync(new URL('../public/legacy.js', import.meta.url), 'utf8');
     const grab = n => { const m = src.match(new RegExp('^function ' + n + '\\([\\s\\S]*?^\\}', 'm')); assert.ok(m, n + ' found'); return m[0]; };
@@ -2223,6 +2251,84 @@ test('panels: a new one starts hidden, and an older build cannot hide it again',
     assert.equal(later.muscles[0].added, 2);
     assert.deepEqual(later.ideas, []);
     assert.deepEqual([undefined, {}, { 'd|x': null }, { 'd|x': { n: 0 } }, { 'd|x': { n: 'a' } }].map(a => workoutAddedSets(a, 'd', 'x')), [0, 0, 0, 0, 0]);
+  });
+
+  test('next 2 weeks 1: fourteen days from the coach week, over a month end', () => {
+    const { workoutCoachWeek } = require('../public/sync-merge.js');
+    const d = workoutCoachWeek('2026-01-21', 2);
+    assert.deepEqual([d.length, d[0], d[7], d[13]], [14, '2026-01-19', '2026-01-26', '2026-02-01']);
+  });
+
+  const nextWeeks = () => {
+    const { workoutNext, workoutCoachWeek } = require('../public/sync-merge.js');
+    const plan = [[['press', '3×8–10'], ['squat', '5×5']], [], [['press', '3×8–10'], ['row', '3×8'], ['curl', '2×10']], [], [['squat', '5×5']], [], []];
+    const muscles = { Shoulders: ['press'], Quads: ['squat'], Back: ['row'], Biceps: ['curl'], '': [] };
+    return (over = {}) => {
+      const o = { today: '2026-01-05', targets: {}, adds: {}, done: [], lifts: [], ...over };
+      const days = workoutCoachWeek(o.today, 2).map((date, i) => ({ date, done: o.done.includes(date), exercises: plan[i % 7].map(([id, sets]) => ({ id, sets, eq: o.eq && o.eq[date + id] })) }));
+      return workoutNext(days, o.lifts, muscles, o.targets, o.adds, o.today, 10);
+    };
+  };
+  const cardLines = r => r.cards.map(c => [c.ex, c.n ? '+' + c.n : c.step.do + ' ' + c.step.w, c.on ? 'on' : 'off', c.dates.map(d => d.slice(-2)).join()].join(' '));
+  const press = { ex: 'press', step: { do: 'lighter', w: 45, r: null } };
+
+  test('next 2 weeks 2: a new weight covers every planned day still to come', () => {
+    const run = nextWeeks();
+    const weights = o => cardLines(run({ lifts: [press], ...o })).filter(l => l.startsWith('press l'));
+    assert.deepEqual(weights(), ['press lighter 45 off 05,07,12,14']);
+    assert.deepEqual(weights({ done: ['2026-01-05'] }), ['press lighter 45 off 07,12,14']);
+    assert.deepEqual(weights({ today: '2026-01-08' }), ['press lighter 45 off 12,14']);
+    assert.deepEqual(weights({ eq: { '2026-01-07press': 'Bodyweight' } }), ['press lighter 45 off 05,12,14']);
+    // Nothing to change: reps to aim for, a longer hold, or no status.
+    for (const step of [null, { do: 'aim', w: null, r: 10 }, { do: 'stay', w: 45, r: 8 }, { do: 'longer', w: null, r: null }])
+      assert.deepEqual(weights({ lifts: [{ ex: 'press', step }] }), []);
+  });
+
+  test('next 2 weeks 3: accepted weights stay until taken off, beside a newer suggestion', () => {
+    const run = nextWeeks();
+    const t = { do: 'lighter', w: 45, u: 1 };
+    const all = Object.fromEntries(['05', '07', '12', '14'].map(d => ['2026-01-' + d + '|press', t]));
+    const on = run({ lifts: [press], targets: all });
+    assert.equal(cardLines(on)[0], 'press lighter 45 on 05,07,12,14');
+    assert.deepEqual(on.tags.map(x => x.date.slice(-2) + x.step.w), ['0545', '0745', '1245', '1445']);
+    const later = step => cardLines(run({ today: '2026-01-06', targets: all, lifts: [{ ex: 'press', step }] })).filter(l => /press [lh]/.test(l));
+    assert.deepEqual(later({ do: 'aim', w: null, r: 10 }), ['press lighter 45 on 07,12,14']);
+    assert.deepEqual(later({ do: 'heavier', w: 50, r: null }), ['press lighter 45 on 07,12,14', 'press heavier 50 off 07,12,14']);
+    const off = Object.fromEntries(Object.keys(all).map(k => [k, { do: '', w: null, u: 2 }]));
+    assert.equal(cardLines(run({ lifts: [press], targets: off }))[0], 'press lighter 45 off 05,07,12,14');
+  });
+
+  test('next 2 weeks 4: extra sets repeat on the same weekday, two cards at most, big gaps first', () => {
+    const run = nextWeeks();
+    assert.deepEqual(cardLines(run()), ['row +3 off 07,14', 'press +3 off 05,12']);
+    assert.deepEqual(cardLines(run({ today: '2026-01-06' })), ['row +3 off 07,14', 'press +3 off 12']);
+    const a = { n: 3, u: 1 };
+    const on = run({ adds: { '2026-01-07|row': a, '2026-01-14|row': a } });
+    assert.deepEqual(cardLines(on), ['row +3 on 07,14', 'press +3 off 05,12'], 'accepting moves nothing');
+    // Added for this week only in Week coach: next week is still offered.
+    assert.deepEqual(cardLines(run({ adds: { '2026-01-07|row': a } })), ['row +3 on 07', 'row +3 off 14']);
+  });
+
+  test('next 2 weeks 5: four weights at most, and accepting one does not swap the others', () => {
+    const { workoutNext } = require('../public/sync-merge.js');
+    const ids = ['a', 'b', 'c', 'd', 'e'];
+    const days = Array.from({ length: 14 }, (_, i) => ({ date: '2026-01-' + String(5 + i).padStart(2, '0'), done: false, exercises: i % 7 ? [] : ids.map(id => ({ id, sets: '3×8' })) }));
+    const lifts = ids.map(ex => ({ ex, step: { do: 'heavier', w: 50, r: null } }));
+    const run = targets => workoutNext(days, lifts, { '': ids }, targets, {}, '2026-01-05', 10).cards.map(c => c.ex + (c.on ? '*' : '')).join('');
+    const yes = ex => ({ ['2026-01-05|' + ex]: { do: 'heavier', w: 50, u: 1 }, ['2026-01-12|' + ex]: { do: 'heavier', w: 50, u: 1 } });
+    assert.equal(run({}), 'abcd');
+    assert.equal(run(yes('b')), 'ab*cd');
+    assert.equal(run(yes('e')), 'abce*', 'an accepted one is never hidden');
+  });
+
+  test('next 2 weeks 6: the target in words', () => {
+    const { workoutTargetText: say } = require('../public/sync-merge.js');
+    assert.equal(say({ do: 'lighter', w: 45 }, false, 'Barbell', '3×8–10'), '45 lb, 3 sets of 8');
+    assert.equal(say({ do: 'heavier', w: 45 }, false, 'Dumbbell', '3×8–10 each'), '45 lb, 3 sets of 8 each');
+    assert.equal(say({ do: 'lessHelp', w: 40 }, true, 'Machine', '4×max'), '40 lb of help');
+    assert.equal(say({ do: 'lessHelp', w: 0 }, true, 'Machine'), 'no help');
+    assert.equal(say({ do: 'heavier', w: null }, false, 'Kettlebell'), 'one kettlebell heavier');
+    assert.equal(say({ do: 'lighter', w: null }, false, 'Barbell'), 'about 10% lighter');
   });
 
   test('results 7: the panel draws the week and last workout, escaped, and skips a redraw', () => {

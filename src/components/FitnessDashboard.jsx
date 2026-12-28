@@ -672,8 +672,136 @@ function PatternsTab({ watch }) {
   );
 }
 
+// ── Next 2 weeks ──
+// Each line was checked against the study's abstract on 2026-12-28. Say what it
+// tested, and don't stretch it.
+const CHAVES = { by: 'Chaves, 2024', url: 'https://pubmed.ncbi.nlm.nih.gov/38286426/' };
+const RESEARCH = {
+  lighter: { ...CHAVES, text: "Adding reps built as much strength and size as adding weight over 10 weeks. It tested the legs of untrained young adults, and it didn't test dropping the weight first." },
+  heavier: { ...CHAVES, text: 'Adding weight and adding reps both built strength and size over 10 weeks, with no clear difference. It tested the legs of untrained young adults.' },
+  sets: { by: 'Pelland, 2026', url: 'https://pubmed.ncbi.nlm.nih.gov/41343037/', text: 'More weekly sets build more muscle, with smaller returns as you add more.' },
+};
+
+function cardKind({ step, lift }) {
+  if (!step) return 'Add sets';
+  if (step.do === 'lessHelp') return 'Use less help';
+  if (step.do === 'lighter') return lift.help ? 'Use more help' : 'Drop the weight';
+  return 'Go up in weight';
+}
+
+// "Mondays" when a weekday is in both weeks, "Mon, Jan 4" when it is in one.
+function daysText(dates) {
+  const by = {};
+  dates.forEach(d => { (by[dayIndex(d)] = by[dayIndex(d)] || []).push(d); });
+  return joinNames(Object.values(by).map(list => (list.length > 1 ? dayLabel(list[0], { weekday: 'long' }) + 's' : dayLabel(list[0]))));
+}
+
+function NextCard({ card, sets, onToggle }) {
+  const { ex, on, step, lift, n, muscle, from, dates } = card;
+  const name = window.WO_EXERCISES[ex].name;
+  const title = name + ': ' + (step ? window.workoutTargetText(step, lift.help, lift.eq, sets) : setCount(n));
+  const research = RESEARCH[!step ? 'sets' : step.do === 'lighter' ? 'lighter' : 'heavier'];
+  return (
+    <li className={'fd-card fd-next' + (on ? ' has-adds' : '')}>
+      <div className="fd-next-top fd-note"><span>{cardKind(card)}</span><span>{daysText(dates)}</span></div>
+      <h4 className="fd-next-title">{title}</h4>
+      <p className="fd-next-text">
+        <strong>Your data</strong>
+        {step
+          ? dayLabel(lift.date, DATE) + ': ' + setsText(lift) + '.' + (lift.range ? ' Your range is ' + rangeText(lift) + '.' : '')
+          : 'Your plan gives ' + muscle.toLowerCase() + ' ' + from + ' sets a week, against a target of ' + SET_TARGET + '.'}
+      </p>
+      <p className="fd-next-text">
+        <strong>Research</strong>
+        {research.text} <a href={research.url} target="_blank" rel="noopener noreferrer">{research.by}</a>
+      </p>
+      <button
+        type="button"
+        className={'fd-add' + (on ? ' is-on' : '')}
+        aria-pressed={on}
+        aria-label={'Accept ' + title + ', ' + daysText(dates)}
+        title={on ? 'Tap to take it off' : undefined}
+        onClick={() => onToggle(card)}
+      >
+        {on ? '✓ Accepted' : 'Accept'}
+      </button>
+    </li>
+  );
+}
+
+function NextTab({ refresh }) {
+  // An older cached sync-merge.js can lack workoutNext.
+  const ready = window.WO_DAYS && window.WO_TRACKS && window.WO_MUSCLES && window.WO_EXERCISES && window.state
+    && typeof window.workoutNext === 'function' && typeof window.woSetTarget === 'function';
+  const today = ready && window._woLocalDayKey();
+  const workouts = ready && readWorkouts(today);
+  if (!workouts) return <p className="fit-empty">Your next 2 weeks will show here. Reload the page if they don&apos;t.</p>;
+
+  const dates = window.workoutCoachWeek(today, 2);
+  const days = dates.map((date, i) => ({ date, done: liftDone(workouts.sessions, date), ...plannedDay(i % 7) }));
+  const lifts = window.workoutLifts(window._woHist, today, days.slice(0, 7), window.WO_EXERCISES, window._woEquip);
+  const { tags, cards } = window.workoutNext(
+    days, lifts, window.WO_MUSCLES, window.state.workoutTargets, window.state.workoutAdds, today, SET_TARGET);
+  const accepted = cards.filter(c => c.on).length;
+  const slotSets = card => days.find(d => d.date === card.dates[0]).exercises.find(e => e.id === card.ex).sets;
+  const tagText = ({ ex, n, step }) => window.WO_EXERCISES[ex].name + ', '
+    + (step ? window.workoutTargetText(step, !!window.WO_EXERCISES[ex].help, window._woEquip(ex)) : setCount(n));
+  const toggle = card => {
+    if (card.step) window.woSetTarget(card.dates, card.ex, card.on ? null : card.step);
+    else window.woSetAdd(card.dates, card.ex, card.on ? 0 : card.n);
+    refresh();
+  };
+  const long = { month: 'long', day: 'numeric' };
+
+  return (
+    <>
+      <div className="fd-heading">
+        <h2>Next 2 weeks</h2>
+        <span className="fd-note">{dayLabel(dates[0], long)} to {dayLabel(dates[13], long)}</span>
+      </div>
+      <div className="fd-scroll" tabIndex={0} role="region" aria-label="Next 2 weeks calendar">
+        <ul className="fd-week fd-fortnight">
+          {days.map(d => {
+            const mine = tags.filter(t => t.date === d.date);
+            return (
+              <li key={d.date} className={'fd-card fd-day' + (mine.length ? ' has-adds' : '')}>
+                <span className="fd-note">{dayLabel(d.date, { weekday: 'short' })} {dayLabel(d.date, { day: 'numeric' })}{d.date === today && ', today'}</span>
+                <span className="fd-day-plan">{d.name}</span>
+                {mine.map(t => <span key={t.ex + (t.n ? '+' : '')} className="fd-day-tag">{tagText(t)}</span>)}
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+      <div>
+        <div className="fd-next-top">
+          <h3 className="fd-card-title">Suggested changes</h3>
+          <span className="fd-note" aria-live="polite">{accepted ? accepted + ' accepted' : 'None accepted'}</span>
+        </div>
+        <p className="fd-note fd-sets-note">
+          Your workouts stay as they are unless you accept one. It then shows on the Workout screen on those days.
+        </p>
+        {cards.length ? (
+          <ul className="fd-nexts">
+            {cards.map(c => (
+              <NextCard
+                key={c.ex + (c.step ? c.step.do + c.step.w : '+' + c.n + c.dates[c.dates.length - 1])}
+                card={c}
+                sets={slotSets(c)}
+                onToggle={toggle}
+              />
+            ))}
+          </ul>
+        ) : (
+          <p className="fit-empty">Nothing to change right now. Suggestions come from the sets you log.</p>
+        )}
+      </div>
+    </>
+  );
+}
+
 // A tab is listed only once it is built.
-const TABS = [['today', 'Today', TodayTab], ['log', 'Log', LogTab], ['week', 'Week coach', WeekTab], ['patterns', 'Patterns', PatternsTab]];
+const TABS = [['today', 'Today', TodayTab], ['log', 'Log', LogTab], ['week', 'Week coach', WeekTab], ['patterns', 'Patterns', PatternsTab], ['next', 'Next 2 weeks', NextTab]];
 
 export default function FitnessDashboard({ open, onClose }) {
   const [_tick, setTick] = useState(0); // only forces a redraw

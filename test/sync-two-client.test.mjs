@@ -166,6 +166,18 @@ describe('two-client sync via the real Firestore emulator', () => {
     assert.deepEqual(final.workoutAdds, { [K]: { n: 0, u: 2000 }, [K2]: { n: 1, u: 2500 } });
   });
 
+  it('accepted weights: a removal on one device survives a stale save from the other', async () => {
+    const A = deviceA(), B = deviceB(), K = '2026-01-05|squat', K2 = '2026-01-07|row';
+    await writeState(A, { workoutTargets: { [K]: { do: 'lighter', w: 45, u: 1000 } }, _updatedAt: 1000 });
+    const localB = await readState(B);
+    await writeState(A, { workoutTargets: { [K]: { do: '', w: null, u: 2000 } }, _updatedAt: 2000 });
+    localB.workoutTargets[K2] = { do: 'heavier', w: 60, u: 2500 };
+    localB._updatedAt = 2500;
+    await writeState(B, Object.assign({}, localB, reconcileSync(localB, await readState(B))));
+    const final = await readState(A);
+    assert.deepEqual(final.workoutTargets, { [K]: { do: '', w: null, u: 2000 }, [K2]: { do: 'heavier', w: 60, u: 2500 } });
+  });
+
   it('workout history: two devices saving at once both land in the doc (made-up numbers)', async () => {
     const HIST = (db) => doc(db, 'users/alice/data/workoutHistory');
     const push = (db, mine) => runTransaction(db, async (tx) => {

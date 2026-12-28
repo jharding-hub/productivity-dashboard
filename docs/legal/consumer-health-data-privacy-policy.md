@@ -79,7 +79,8 @@ here. Gym and workout routines record the exercises you choose and what you log 
 weights, reps, times, and cardio minutes and distance. These describe what you did, not measurements
 of your body, and we do not use them to infer anything about your health. Centerpost also compares
 your last logged sets with your plan's rep range to suggest a next step, such as adding weight; your
-device works this out each time you look, and the suggestion is never saved.
+device works this out each time you look. A suggestion is saved only if you accept it, as the weight
+or sets planned for those days.
 
 ## 3. Why we collect it, and nothing else
 

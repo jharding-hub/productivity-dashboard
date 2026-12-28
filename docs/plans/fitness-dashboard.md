@@ -1,6 +1,7 @@
 # Larger fitness dashboard
 
-Status: plan approved by Joe (2026-12-27). Steps 1 to 7 done. Next: step 8.
+Status: plan approved by Joe (2026-12-27). Steps 1 to 7 done. Step 8a built, not yet
+checked live. Next: step 8b.
 
 This repo is public, and the design holds Joe's real numbers. Never put weights,
 reps, workout dates or health data from the design, a backup or the app in this
@@ -244,6 +245,34 @@ bodyweight, a hold or assisted. On a phone the row scrolls, starting at today.
   any that can't be confirmed.
 
 Check: accepting a card marks the right days and changes the Workout screen.
+
+Rules Joe approved (2026-12-28):
+- 8a is the calendar and lifting cards, 8b the protein, sleep and HRV cards. 8b shows
+  real numbers from the watch link instead of "n/a", still with no Accept and nothing
+  saved. Protein needs a recent weigh-in. Sleep suggestions stay off until all of the
+  last 14 nights have data. HRV shows the 10-day average and whether the last two
+  mornings were low.
+- Up to four weight cards (Short first, then Ready) and two for extra sets.
+- Accept covers that exercise's planned days in both weeks, not past or ticked ones.
+- The Workout screen shows the target in words. It never fills in the log boxes.
+- When a later session changes the suggestion, the accepted one stays until it is taken
+  off or the new one is accepted.
+- The health privacy page now says a suggestion is saved only if it is accepted.
+
+8a as built: `NextTab` in `FitnessDashboard.jsx`; `workoutNext` in `sync-merge.js` picks
+the cards. `woSetTarget(dates, exId, step)` in `legacy.js` saves
+`state.workoutTargets['YYYY-MM-DD|exId'] = { do, w, u }`, and taking it off saves do ''.
+`mergeWorkoutTargets` follows the same rules as `mergeWorkoutAdds`. Extra sets use
+`workoutAdds`, so they show as added in Week coach too. `_renderTarget` draws the gold
+line on the Workout screen and hides it when another exercise is swapped in. The Workout
+screen only knows this week, so second-week changes show once that week starts.
+
+Citations, checked against their abstracts on 2026-12-28:
+- Chaves 2024 (PubMed 38286426) and Pelland 2026 (41343037) hold up. Chaves tested the
+  legs of untrained young adults and didn't test dropping the weight; the card says so.
+- For 8b: Morton 2018 (28698222) holds up, about 1.6 g of protein per kg a day. Düking
+  2021 (34489178) is weaker than the design says: no clear gain in performance or
+  VO2peak, and only endurance training was studied.
 
 ## Watch and food data
 Built 2026-12-28. See `docs/plans/athletedata-link.md`. The "n/a" column above fills in for

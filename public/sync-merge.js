@@ -350,17 +350,30 @@ function mergeWorkoutLog(local, cloud, preferLocal){
 // 200 keys are kept (they sort by day), which bounds the size without a clock.
 var WORKOUT_ADDS_MAX = 200;
 function mergeWorkoutAdds(local, cloud){
+  return _mergeWorkoutTaps(local, cloud, function(a, b){ return (a.n || 0) > (b.n || 0); });
+}
+// tieWins(a, b) = whether a replaces b when both were tapped at the same instant.
+function _mergeWorkoutTaps(local, cloud, tieWins){
   var out = {}, all = {};
   [cloud || {}, local || {}].forEach(function(side){
     Object.keys(side).forEach(function(k){
       var a = side[k], b = all[k];
       if(!a || typeof a !== 'object') return;
       var au = a.u || 0, bu = b ? b.u || 0 : -1;
-      if(!b || au > bu || (au === bu && (a.n || 0) > (b.n || 0))) all[k] = a;
+      if(!b || au > bu || (au === bu && tieWins(a, b))) all[k] = a;
     });
   });
   Object.keys(all).sort().slice(-WORKOUT_ADDS_MAX).forEach(function(k){ out[k] = all[k]; });
   return out;
+}
+
+// ── Accepted weights (docs/plans/fitness-dashboard.md, step 8, 2026-12-28) ─
+// workoutTargets = { 'YYYY-MM-DD|exId': { do, w, u } }. do = 'lighter', 'heavier' or
+// 'lessHelp' as in workoutLifts, '' = taken off again. w = pounds, or null when no
+// weight was typed or it is a kettlebell. Same rules as workoutAdds.
+function mergeWorkoutTargets(local, cloud){
+  var rank = function(t){ return (t.do || '') + '|' + t.w; };
+  return _mergeWorkoutTaps(local, cloud, function(a, b){ return rank(a) > rank(b); });
 }
 
 // ── Workout history (docs/plans/workout-tool.md, step 3c, 2026-12-27) ─────
@@ -600,10 +613,11 @@ function _woMonday(today, weeksBack){
 
 // The seven days Week coach shows, Monday first (YYYY-MM-DD). On a Sunday that is
 // the week starting the next day.
-function workoutCoachWeek(today){
+// weeks = how many weeks from that Monday, 1 when left out.
+function workoutCoachWeek(today, weeks){
   var p = today.split('-'), sunday = new Date(+p[0], +p[1]-1, +p[2]).getDay() === 0;
   var m = _woMonday(today, sunday ? -1 : 0).split('-');
-  return [0,1,2,3,4,5,6].map(function(i){
+  return Array.from({ length: 7 * (weeks || 1) }, function(_, i){
     var d = new Date(+m[0], +m[1]-1, +m[2] + i);
     return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
   });
@@ -774,6 +788,92 @@ function workoutLifts(history, today, days, kinds, equip){
     return x - y || (a.date !== b.date ? (a.date < b.date ? 1 : -1) : a.ex < b.ex ? -1 : 1);
   });
 }
+
+// The weight accepted for an exercise on a day, or null (see mergeWorkoutTargets).
+var WO_WEIGHT_STEPS = ['lighter', 'heavier', 'lessHelp'];
+function workoutTarget(targets, date, ex){
+  var t = (targets || {})[date + '|' + ex];
+  return t && WO_WEIGHT_STEPS.indexOf(t.do) !== -1 ? t : null;
+}
+
+// An accepted or suggested weight in words: '90 lb, 3 sets of 8'. sets = the plan's
+// text ('3×8–10 each'): a new weight starts at the low end. Left out: the weight only.
+function workoutTargetText(t, help, eq, sets){
+  var kb = eq === 'Kettlebell', text;
+  if(t.w !== null && t.w !== undefined) text = help && +t.w === 0 ? 'no help' : t.w + ' lb' + (help ? ' of help' : '');
+  else if(t.do === 'lessHelp') text = '5 lb less help';
+  else if(t.do === 'lighter') text = help ? 'about 10% more help' : kb ? 'one kettlebell lighter' : 'about 10% lighter';
+  else text = kb ? 'one kettlebell heavier' : 'a little heavier';
+  var range = _woRange(sets);
+  return text + (range ? ', ' + range.n + ' sets of ' + range.lo + (/each/.test(sets) ? ' each' : '') : '');
+}
+
+// What Next 2 weeks shows. days = 14 days in order, as in workoutCoach, and lifts =
+// workoutLifts for the same plan. Returns
+//   { tags:  [{ date, ex, n } or { date, ex, step }],     everything accepted
+//     cards: [{ ex, on, dates, lift, step }               a new weight
+//          or { ex, on, dates, n, muscle, from }] }       extra sets
+// dates = the days a tap changes: planned, today or later, not ticked.
+// An accepted card always shows, or it could not be taken off. When a later session
+// changes the suggestion, the new one is offered beside the one already accepted.
+var WO_NEXT_WEIGHTS = 4, WO_NEXT_SETS = 2;
+function workoutNext(days, lifts, muscles, targets, adds, today, setTarget){
+  var isOpen = function(d){ return d.date >= today && !d.done; };
+  var slot = function(d, ex){ return d.exercises.filter(function(e){ return e.id === ex; })[0]; };
+  var cap = function(cards, max){
+    var left = max - cards.filter(function(c){ return c.on; }).length;
+    return cards.filter(function(c){ return c.on || left-- > 0; });
+  };
+
+  var tags = [];
+  days.forEach(function(d){
+    d.exercises.forEach(function(e){
+      var t = workoutTarget(targets, d.date, e.id), n = workoutAddedSets(adds, d.date, e.id);
+      if(t) tags.push({ date: d.date, ex: e.id, step: t });
+      if(n) tags.push({ date: d.date, ex: e.id, n: n });
+    });
+  });
+
+  var weights = [];
+  lifts.forEach(function(l){
+    var open = days.filter(function(d){ return isOpen(d) && slot(d, l.ex); }), saved = [];
+    var same = function(s){ return function(c){ return c.step.do === s.do && c.step.w === s.w; }; };
+    open.forEach(function(d){
+      var t = workoutTarget(targets, d.date, l.ex);
+      if(!t) return;
+      var card = saved.filter(same(t))[0];
+      if(!card) saved.push(card = { ex: l.ex, on: true, dates: [], lift: l, step: { do: t.do, w: t.w } });
+      card.dates.push(d.date);
+    });
+    weights = weights.concat(saved);
+    if(!l.step || WO_WEIGHT_STEPS.indexOf(l.step.do) === -1 || saved.some(same(l.step))) return;
+    // Another day's style can plan the same move with no weight.
+    var dates = open.filter(function(d){ return slot(d, l.ex).eq !== 'Bodyweight'; }).map(function(d){ return d.date; });
+    if(dates.length) weights.push({ ex: l.ex, on: false, dates: dates, lift: l, step: { do: l.step.do, w: l.step.w } });
+  });
+
+  // Each week is counted on its own, by the same rules as Week coach. The second
+  // week picks the exercise, because none of its days have passed.
+  var sets = [], first = days.slice(0, 7), second = days.slice(7);
+  var one = workoutCoach(first, muscles, adds, today, setTarget), two = workoutCoach(second, muscles, adds, today, setTarget);
+  one.ideas.concat(two.ideas).forEach(function(i){
+    if(!i.on || !days.some(function(d){ return d.date === i.date && isOpen(d); })) return;
+    var card = sets.filter(function(c){ return c.ex === i.ex && c.n === i.n; })[0];
+    if(!card) sets.push(card = { ex: i.ex, on: true, dates: [], n: i.n, muscle: i.muscle, from: i.from });
+    card.dates.push(i.date);
+  });
+  two.ideas.forEach(function(i){
+    if(i.on) return;
+    var at = second.map(function(d){ return d.date; }).indexOf(i.date), now = first[at];
+    var has = one.muscles.some(function(m){ return m.name === i.muscle && m.added; });
+    var both = isOpen(now) && slot(now, i.ex) && !has;
+    sets.push({ ex: i.ex, on: false, dates: both ? [now.date, i.date] : [i.date], n: i.n, muscle: i.muscle, from: i.from });
+  });
+  // The muscles furthest under target first.
+  sets.sort(function(a,b){ return b.n - a.n || a.from - b.from; });
+
+  return { tags: tags, cards: cap(weights, WO_NEXT_WEIGHTS).concat(cap(sets, WO_NEXT_SETS)) };
+}
 // The sets with reps. w is null when no weight was typed.
 function _woDoneSets(sets){
   return sets.filter(function(s){ return s && +s.r > 0; })
@@ -877,6 +977,7 @@ function reconcileSync(local, cloud, opts){
     out.workoutLog = mergeWorkoutLog(local.workoutLog, cloud.workoutLog, (local._updatedAt||0) > (cloud._updatedAt||0));
   }
   if(local.workoutAdds || cloud.workoutAdds) out.workoutAdds = mergeWorkoutAdds(local.workoutAdds, cloud.workoutAdds);
+  if(local.workoutTargets || cloud.workoutTargets) out.workoutTargets = mergeWorkoutTargets(local.workoutTargets, cloud.workoutTargets);
   // Prune LAST: the arrays above were filtered with the full map, so an item
   // whose tombstone is past the window is still removed in the same merge
   // that forgets the tombstone.
@@ -921,7 +1022,7 @@ function reconcileLifetimeCounter(inMemory, loadedValue, arrayFloor){
 // there; under Node's CommonJS loader it exposes the pure functions for
 // test/sync-merge.test.mjs.
 if(typeof module!=='undefined' && module.exports){
-  module.exports = { workoutHistoryImportable, workoutHistoryFromLog, mergeWorkoutHistory, sameWorkoutHistory, workoutHistoryCount, workoutSessions, workoutSummary, workoutLiftDays, workoutDayStrip, workoutHeart, workoutCoachWeek, workoutPlanSets, workoutAddedSets, workoutCoach, workoutTrends, workoutLifts, workoutCardio, mergeWorkoutLog, _syncItemTime, mergeById, mergeTombstones, _dropTombstoned, mergeProjects, reconcileSync, reconcileLifetimeCounter, mergeDeviceHeartbeats, DEVICE_HEARTBEAT_MAX, SYNC_ACTIVE_ARRAYS, SYNC_UNION_ARRAYS,
+  module.exports = { workoutHistoryImportable, workoutHistoryFromLog, mergeWorkoutHistory, sameWorkoutHistory, workoutHistoryCount, workoutSessions, workoutSummary, workoutLiftDays, workoutDayStrip, workoutHeart, workoutCoachWeek, workoutPlanSets, workoutAddedSets, workoutCoach, workoutTrends, workoutLifts, workoutTarget, workoutTargetText, workoutNext, workoutCardio, mergeWorkoutLog, _syncItemTime, mergeById, mergeTombstones, _dropTombstoned, mergeProjects, reconcileSync, reconcileLifetimeCounter, mergeDeviceHeartbeats, DEVICE_HEARTBEAT_MAX, SYNC_ACTIVE_ARRAYS, SYNC_UNION_ARRAYS,
                      mergeTombstoneFloor, isStaleForFloor, SYNC_VERSION, TOMBSTONE_STALE_MARGIN_MS,
                      pruneAllowed, pruneTombstones, TOMBSTONE_MAX_AGE_MS, DEVICE_IGNORE_STALE_DAYS };
 }

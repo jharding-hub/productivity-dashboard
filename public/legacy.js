@@ -15530,20 +15530,43 @@ function setWorkoutTrack(dayLetter,trackId){
 //   state.workoutAdds['YYYY-MM-DD|exId'] = {n: extra sets, u: time of the tap}
 // Taking them off saves n:0. Never delete the key: another device would bring
 // the old number back. mergeWorkoutAdds (sync-merge.js) keeps the newer tap.
-function woSetAdd(date,exId,n){
+// dates = one day, or several (Next 2 weeks).
+function woSetAdd(dates,exId,n){
   if(!state.workoutAdds)state.workoutAdds={};
-  var key=date+'|'+exId,old=state.workoutAdds[key];
-  // Later than the tap it replaces, even if this device's clock runs behind.
-  state.workoutAdds[key]={n:n,u:Math.max(Date.now(),(old&&old.u||0)+1)};
+  [].concat(dates).forEach(function(date){
+    var key=date+'|'+exId,old=state.workoutAdds[key];
+    // Later than the tap it replaces, even if this device's clock runs behind.
+    state.workoutAdds[key]={n:n,u:Math.max(Date.now(),(old&&old.u||0)+1)};
+  });
+  save();
+}
+// A weight accepted on the Next 2 weeks tab, for each of those days (step 8):
+//   state.workoutTargets['YYYY-MM-DD|exId'] = {do, w, u}, see mergeWorkoutTargets
+// step null takes it off, saved as do:''. Never delete the key, as above.
+function woSetTarget(dates,exId,step){
+  if(!state.workoutTargets)state.workoutTargets={};
+  dates.forEach(function(date){
+    var key=date+'|'+exId,old=state.workoutTargets[key];
+    state.workoutTargets[key]={do:step?step.do:'',w:step?step.w:null,u:Math.max(Date.now(),(old&&old.u||0)+1)};
+  });
   save();
 }
 
-// Added sets for an exercise on the day the Workout screen is showing. Its days
-// have no dates, so it uses the same week as Week coach, and today for today.
+// The date of the day the Workout screen is showing. Its days have no dates, so it
+// uses the same week as Week coach, and today for today.
+function _woShownDate(){
+  var today=_woLocalDayKey(),idx=(new Date().getDay()+6)%7;
+  return WO_ACTIVE_DAY===idx?today:workoutCoachWeek(today)[WO_ACTIVE_DAY];
+}
 function _woAddedHere(exId){
   if(typeof workoutAddedSets!=='function')return 0;   // older cached sync-merge.js
-  var today=_woLocalDayKey(),idx=(new Date().getDay()+6)%7;
-  return workoutAddedSets(state.workoutAdds,WO_ACTIVE_DAY===idx?today:workoutCoachWeek(today)[WO_ACTIVE_DAY],exId);
+  return workoutAddedSets(state.workoutAdds,_woShownDate(),exId);
+}
+// The accepted weight for a slot. Only words: it never fills in the log boxes.
+function _renderTarget(ex,equip){
+  if(typeof workoutTarget!=='function')return '';   // older cached sync-merge.js
+  var t=workoutTarget(state.workoutTargets,_woShownDate(),ex.id);
+  return t?'<div class="wo-target">Target: '+esc(workoutTargetText(t,!!WO_EXERCISES[ex.id].help,equip,ex.sets))+'</div>':'';
 }
 
 // Joe's progressive incline treadmill walk (Mon/Wed, before lifting). Knees
@@ -15587,6 +15610,7 @@ function _renderExercise(ex,slotId){
     +'</div>'
     +'<div class="wo-ex-note"><strong class="wo-ex-equip">'+equip+'</strong> &bull; '+ex.sets
     +(added?' <span class="wo-added-tag">+ '+added+' added set'+(added===1?'':'s')+'</span>':'')+' &bull; '+ex.note+'</div>'
+    +_renderTarget(ex,equip)
     +'<div class="wo-log-block" data-top="'+_woRepTop(ex.sets)+'" data-rows="'+rows+'" data-plan="'+plan+'" data-first="'+first+'" data-added="'+added+'">'+_renderLogBlock(ex.id,_woRepTop(ex.sets),rows,plan,first,added)+'</div>'
     +'</div>';
 }
@@ -15947,6 +15971,9 @@ function woExChanged(sel){
   if(block)block.innerHTML=_renderLogBlock(exId,block.dataset.top,block.dataset.rows,block.dataset.plan,block.dataset.first,block.dataset.added);
   var tag=container&&container.querySelector('.wo-ex-equip');
   if(tag)tag.textContent=_woEquip(exId,sel.dataset.primary,sel.dataset.eq);
+  // The accepted weight is for the planned exercise, not the one swapped in.
+  var target=container&&container.querySelector('.wo-target');
+  if(target)target.style.display=exId===sel.dataset.primary?'':'none';
 }
 
 function woQuickSub(btnEl){
