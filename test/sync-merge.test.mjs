@@ -1631,6 +1631,9 @@ test('FIX (new id + tombstone): the moved item exists once, only at its new loca
     state.workoutLog.assisted = { prev: [s('40', '8'), s('40', '8'), s('40', '8')], prevDate: D1 };
     assert.match(api._renderLogBlock('assisted', 8, 3), /all 3 sets last time/);
     assert.doesNotMatch(api._renderLogBlock('assisted', 8, 4), /less help/);
+    // Two sets added from Week coach: more rows, and the tip still goes by the plan.
+    assert.match(api._renderLogBlock('assisted', 8, 5, 3), /all 3 sets last time/);
+    assert.equal(rowsIn(api._renderLogBlock('assisted', 8, 5, 3)), 5);
   });
 
   test('workout 15: cardio numbers are remembered, sync, and are not filed as a workout', () => {
@@ -2149,6 +2152,41 @@ test('panels: a new one starts hidden, and an older build cannot hide it again',
     assert.deepEqual(workoutPlanSets(week, wo.WO_MUSCLES).map(m => m.name + ' ' + m.sets), [
       'Hamstrings and glutes 11', 'Back 9', 'Quads 9', 'Shoulders 9', 'Chest 7', 'Calves 3', 'Biceps 2', 'Triceps 2']);
     assert.ok(workoutPlanSets([], wo.WO_MUSCLES).every(m => m.sets === 0));
+  });
+
+  test('week coach 3: one suggestion per muscle, on the smallest planned exercise still to come', () => {
+    const { workoutCoach } = require('../public/sync-merge.js');
+    const muscles = { Chest: ['bench', 'incline'], Quads: ['squat'], Biceps: ['curl'], Back: ['row'], '': ['plank'] };
+    const day = (date, list, done = false) => ({ date, done, exercises: list.map(([id, sets]) => ({ id, sets })) });
+    const days = done => [
+      day('2026-01-05', [['bench', '4×6–8'], ['squat', '3×8 each'], ['plank', '3×30 sec']], done),
+      day('2026-01-07', [['incline', '3×10–12'], ['curl', '2×10'], ['row', '10×10']]),
+      day('2026-01-09', [['incline', '3×10–12'], ['squat', '3×8']])];
+    const run = (adds, today = '2026-01-05', done = false) => workoutCoach(days(done), muscles, adds, today, 10);
+    const lines = c => c.ideas.map(i => [i.muscle, i.ex, i.date.slice(-2), i.n, i.on ? 'on' : 'off'].join(' '));
+    assert.deepEqual(run({}).muscles, [{ name: 'Chest', sets: 10, added: 0 }, { name: 'Back', sets: 10, added: 0 }, { name: 'Quads', sets: 6, added: 0 }, { name: 'Biceps', sets: 2, added: 0 }]);
+    assert.deepEqual(lines(run({})), ['Quads squat 05 3 off', 'Biceps curl 07 1 off']);
+    // Today's workout is ticked, or the day has passed: the next day with it.
+    assert.deepEqual(lines(run({}, '2026-01-05', true)), ['Quads squat 09 3 off', 'Biceps curl 07 1 off']);
+    assert.deepEqual(lines(run({}, '2026-01-08')), ['Quads squat 09 3 off']);
+    assert.deepEqual(lines(run({}, '2026-01-10')), []);
+  });
+
+  test('week coach 4: an added set counts, stays removable, and is not suggested twice', () => {
+    const { workoutCoach, workoutAddedSets } = require('../public/sync-merge.js');
+    const muscles = { Quads: ['squat'], '': [] };
+    const days = [{ date: '2026-01-05', done: false, exercises: [{ id: 'squat', sets: '3×8' }] },
+      { date: '2026-01-09', done: false, exercises: [{ id: 'squat', sets: '4×8' }] }];
+    const adds = { '2026-01-05|squat': { n: 2, u: 1 }, '2026-01-09|squat': { n: 0, u: 1 }, '2026-01-09|row': { n: 3, u: 1 }, '2026-01-12|squat': { n: 3, u: 1 } };
+    const c = workoutCoach(days, muscles, adds, '2026-01-05', 10);
+    assert.deepEqual(c.muscles, [{ name: 'Quads', sets: 7, added: 2 }]);
+    assert.deepEqual(c.tags, [{ date: '2026-01-05', ex: 'squat', n: 2 }], 'not the unplanned row, the removal or next week');
+    assert.deepEqual(c.ideas, [{ date: '2026-01-05', ex: 'squat', n: 2, on: true, muscle: 'Quads', from: 7 }]);
+    // Once the day has passed it still counts, and the button goes.
+    const later = workoutCoach(days, muscles, adds, '2026-01-06', 10);
+    assert.equal(later.muscles[0].added, 2);
+    assert.deepEqual(later.ideas, []);
+    assert.deepEqual([undefined, {}, { 'd|x': null }, { 'd|x': { n: 0 } }, { 'd|x': { n: 'a' } }].map(a => workoutAddedSets(a, 'd', 'x')), [0, 0, 0, 0, 0]);
   });
 
   test('results 7: the panel draws the week and last workout, escaped, and skips a redraw', () => {

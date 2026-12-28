@@ -2279,6 +2279,9 @@ function startRealtimeSync(){
       }
       renderProjects();renderReminders();renderThoughts();renderNotes();renderRoutines();renderTaskList();renderTimeline();
       if(typeof renderFitness==='function')renderFitness();
+      // The full Personal Wellness page: sets added on another device change its
+      // Week coach tab but not the small panel it otherwise watches.
+      try{window.dispatchEvent(new Event('centerpost-workout-sync'));}catch(e){}
       applyPanelVisibility();
       showStateAdvice();updateWellnessVisibility();
       // 2026-09-26: a change made on ANOTHER device (the Mac) lands here and
@@ -15535,6 +15538,14 @@ function woSetAdd(date,exId,n){
   save();
 }
 
+// Added sets for an exercise on the day the Workout screen is showing. Its days
+// have no dates, so it uses the same week as Week coach, and today for today.
+function _woAddedHere(exId){
+  if(typeof workoutAddedSets!=='function')return 0;   // older cached sync-merge.js
+  var today=_woLocalDayKey(),idx=(new Date().getDay()+6)%7;
+  return workoutAddedSets(state.workoutAdds,WO_ACTIVE_DAY===idx?today:workoutCoachWeek(today)[WO_ACTIVE_DAY],exId);
+}
+
 // Joe's progressive incline treadmill walk (Mon/Wed, before lifting). Knees
 // tolerate this well where jogging/sprinting does not, so it's the fixed
 // warm-up for Day A and Day B -- logged via the same woLog() path as
@@ -15557,6 +15568,8 @@ function _renderInclineWarmup(dayLetter){
 function _renderExercise(ex,slotId){
   var exData=WO_EXERCISES[ex.id];
   var equip=_woEquip(ex.id,ex.id,ex.eq);
+  // plan = rows for the plan's own sets (at least 3), rows = with the added ones.
+  var added=_woAddedHere(ex.id),plan=_woRows(ex.sets),rows=Math.max(plan,(parseInt(ex.sets,10)||0)+added);
   // Dropdown grouped by equipment. The slot's own group comes first and the slot's
   // own exercise first within it, so it is the one selected.
   var ids=[ex.id].concat(exData.alts.filter(function(aid){return WO_EXERCISES[aid];}));
@@ -15572,8 +15585,9 @@ function _renderExercise(ex,slotId){
     +'<button class="btn btn-sm wo-quicksub" onclick="woQuickSub(this)" title="Random alternative -- for crowded gym or variety" style="font-size:11px;padding:3px 8px;flex-shrink:0;">&#127922;</button>'
     +'<button class="btn btn-sm" onclick="showExerciseInfo(this.closest(\'.wo-exercise\').querySelector(\'.wo-ex-select\').value)" style="font-size:11px;padding:3px 9px;flex-shrink:0;">&#9432; How-to</button>'
     +'</div>'
-    +'<div class="wo-ex-note"><strong class="wo-ex-equip">'+equip+'</strong> &bull; '+ex.sets+' &bull; '+ex.note+'</div>'
-    +'<div class="wo-log-block" data-top="'+_woRepTop(ex.sets)+'" data-rows="'+_woRows(ex.sets)+'">'+_renderLogBlock(ex.id,_woRepTop(ex.sets),_woRows(ex.sets))+'</div>'
+    +'<div class="wo-ex-note"><strong class="wo-ex-equip">'+equip+'</strong> &bull; '+ex.sets
+    +(added?' <strong>+ '+added+' added set'+(added===1?'':'s')+'</strong>':'')+' &bull; '+ex.note+'</div>'
+    +'<div class="wo-log-block" data-top="'+_woRepTop(ex.sets)+'" data-rows="'+rows+'" data-plan="'+plan+'">'+_renderLogBlock(ex.id,_woRepTop(ex.sets),rows,plan)+'</div>'
     +'</div>';
 }
 
@@ -15839,8 +15853,10 @@ function _woRows(sets){
   var m=/^(\d+)×/.exec(sets||'');
   return Math.max(3,m?+m[1]:0);
 }
-function _renderLogBlock(exId,top,rows){
+// plan = rows without sets added from Week coach. Same as rows when left out.
+function _renderLogBlock(exId,top,rows,plan){
   rows=Math.max(3,+rows||0);
+  plan=+plan||rows;
   var e=_woEntry(exId,rows),shown=rows;
   // A set logged in a longer slot (another style, same day) stays visible here.
   e.cur.forEach(function(s,i){if(_woSetHasData([s]))shown=Math.max(shown,i+1);});
@@ -15861,8 +15877,8 @@ function _renderLogBlock(exId,top,rows){
       +' <button type="button" class="wo-log-copy" onclick="woCopyLast(\''+exId+'\',this)" title="Fill today\'s sets with last time\'s numbers">= last</button></div>';
   }
   // Every set at the top of the range last time, with help still to take off.
-  if(help&&+top&&prev.length>=rows&&prev.slice(0,rows).every(function(p){return p&&+p.w>0&&+p.r>=+top;})){
-    html+='<div class="wo-log-last">You reached '+(+top)+' reps on all '+rows+' sets last time. Try 5 lb less help.</div>';
+  if(help&&+top&&prev.length>=plan&&prev.slice(0,plan).every(function(p){return p&&+p.w>0&&+p.r>=+top;})){
+    html+='<div class="wo-log-last">You reached '+(+top)+' reps on all '+plan+' sets last time. Try 5 lb less help.</div>';
   }
   for(var i=0;i<shown;i++){
     var c=e.cur[i]||{w:'',r:''},pl=prev[i]||{};
@@ -15890,7 +15906,7 @@ function woSetDone(exId,idx,btn){
   save();
   _woHistoryTouch();
   var block=btn&&btn.closest('.wo-log-block');
-  if(block)block.innerHTML=_renderLogBlock(exId,block.dataset.top,block.dataset.rows);
+  if(block)block.innerHTML=_renderLogBlock(exId,block.dataset.top,block.dataset.rows,block.dataset.plan);
 }
 function woLogSet(exId,idx,field,val){
   var e=_woEntry(exId,idx+1);
@@ -15917,7 +15933,7 @@ function woCopyLast(exId,btn){
   e.curDate=_woLocalDayKey();
   save();
   _woHistoryTouch();
-  if(block)block.innerHTML=_renderLogBlock(exId,block.dataset.top,block.dataset.rows);
+  if(block)block.innerHTML=_renderLogBlock(exId,block.dataset.top,block.dataset.rows,block.dataset.plan);
   toast('Filled from last time -- now beat it');
 }
 
@@ -15925,7 +15941,7 @@ function woExChanged(sel){
   var exId=sel.value;
   var container=sel.closest('.wo-exercise');
   var block=container&&container.querySelector('.wo-log-block');
-  if(block)block.innerHTML=_renderLogBlock(exId,block.dataset.top,block.dataset.rows);
+  if(block)block.innerHTML=_renderLogBlock(exId,block.dataset.top,block.dataset.rows,block.dataset.plan);
   var tag=container&&container.querySelector('.wo-ex-equip');
   if(tag)tag.textContent=_woEquip(exId,sel.dataset.primary,sel.dataset.eq);
 }

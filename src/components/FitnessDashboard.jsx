@@ -44,16 +44,19 @@ function dayIndex(ymd) {
   return (new Date(+p[0], +p[1] - 1, +p[2]).getDay() + 6) % 7;
 }
 
+// Logged sets with no "Workout Completed" tick have no name. That workout may
+// still be going, so it isn't done.
+function liftDone(sessions, date) {
+  return sessions.some(w => w.date === date && w.type === 'lift' && w.name);
+}
+
 // The headline, and which day its button opens (none when nothing is planned).
 function readPlan(today, sessions) {
   if (!window.WO_DAYS || !window.WO_TRACKS || !window.state) return null;
   const index = dayIndex(today);
   const next = (index + 1) % 7;
   const now = plannedDay(index), then = plannedDay(next);
-  // Logged sets with no "Workout Completed" tick have no name. That workout may
-  // still be going, so it stays today's.
-  const done = sessions.some(w => w.date === today
-    && (now.type === 'lift' ? w.type === 'lift' && w.name : now.type === 'walk' && w.type !== 'lift'));
+  const done = now.type === 'lift' ? liftDone(sessions, today) : now.type === 'walk' && sessions.some(w => w.date === today && w.type !== 'lift');
   const first = now.type === 'rest' ? 'Rest day.' : now.name + (done ? ' done.' : ' today.');
   const open = now.type !== 'rest' && !done ? { index, text: "See today's workout" }
     : then.type !== 'rest' ? { index: next, text: "See tomorrow's workout" } : null;
@@ -213,16 +216,27 @@ function LogTab() {
   );
 }
 
-// The planned week and the sets it gives each muscle. These are the plan's sets, not
-// logged ones. An exercise swapped on the Workout screen isn't saved, so it can't count.
-function WeekTab() {
-  // An older cached sync-merge.js can lack workoutPlanSets.
+const setCount = n => n + (n === 1 ? ' more set' : ' more sets');
+
+// The planned week, the sets it gives each muscle, and extra sets to add. These are
+// the plan's sets, not logged ones. An exercise swapped on the Workout screen isn't
+// saved, so it can't count.
+function WeekTab({ refresh }) {
+  // An older cached sync-merge.js can lack workoutCoach.
   const ready = window.WO_DAYS && window.WO_TRACKS && window.WO_MUSCLES && window.state
-    && typeof window.workoutPlanSets === 'function';
+    && typeof window.workoutCoach === 'function';
   if (!ready) return <p className="fit-empty">Your week will show here. Reload the page if it doesn't.</p>;
-  const dates = window.workoutCoachWeek(window._woLocalDayKey());
-  const days = dates.map((date, i) => ({ date, ...plannedDay(i) }));
-  const muscles = window.workoutPlanSets(days.flatMap(d => d.exercises), window.WO_MUSCLES);
+  const today = window._woLocalDayKey();
+  const dates = window.workoutCoachWeek(today);
+  const workouts = readWorkouts(today);
+  const sessions = workouts ? workouts.sessions : [];
+  const days = dates.map((date, i) => ({ date, done: liftDone(sessions, date), ...plannedDay(i) }));
+  const { muscles, tags, ideas } = window.workoutCoach(days, window.WO_MUSCLES, window.state.workoutAdds, today, SET_TARGET);
+  const exName = id => window.WO_EXERCISES[id].name;
+  const toggle = idea => {
+    window.woSetAdd(idea.date, idea.ex, idea.on ? 0 : idea.n);
+    refresh();
+  };
   const long = { month: 'long', day: 'numeric' };
 
   return (
@@ -233,31 +247,69 @@ function WeekTab() {
       </div>
       <ul className="fd-week">
         {days.map(d => (
-          <li key={d.date} className="fd-card fd-day">
+          <li key={d.date} className={'fd-card fd-day' + (tags.some(t => t.date === d.date) ? ' has-adds' : '')}>
             <span className="fd-note">{dayLabel(d.date, { weekday: 'short' })} {dayLabel(d.date, { day: 'numeric' })}</span>
             <span className="fd-day-plan">{d.name}</span>
+            {tags.filter(t => t.date === d.date).map(t => (
+              <span key={t.ex} className="fd-day-tag">{exName(t.ex)}, {setCount(t.n)}</span>
+            ))}
           </li>
         ))}
       </ul>
-      <section className="fd-card">
-        <h3 className="fd-card-title">Sets your current plan gives each muscle</h3>
-        <p className="fd-note fd-sets-note">
-          Sets a week, against a target of {SET_TARGET}. Each exercise counts toward one muscle. Core, carries and cardio aren't counted.
-        </p>
-        <ul className="fd-sets">
-          {muscles.map(m => (
-            <li key={m.name}>
-              <div className="fd-sets-row">
-                <span>{m.name}</span>
-                <span className="fd-note">{m.sets} of {SET_TARGET} sets</span>
-              </div>
-              <div className="fd-bar" aria-hidden="true">
-                <div style={{ width: Math.min(100, m.sets / SET_TARGET * 100) + '%' }} />
-              </div>
-            </li>
-          ))}
-        </ul>
-      </section>
+      <div className="fd-pair">
+        <section className="fd-card">
+          <h3 className="fd-card-title">Sets your current plan gives each muscle</h3>
+          <p className="fd-note fd-sets-note">
+            Sets a week, against a target of {SET_TARGET}. Each exercise counts toward one muscle. Core, carries and cardio aren't counted.
+          </p>
+          <ul className="fd-sets">
+            {muscles.map(m => (
+              <li key={m.name}>
+                <div className="fd-sets-row">
+                  <span>{m.name}</span>
+                  <span className="fd-note">{m.sets + m.added} of {SET_TARGET} sets{m.added > 0 && ', ' + m.added + ' added'}</span>
+                </div>
+                <div className="fd-bar" aria-hidden="true">
+                  <div style={{ width: Math.min(100, m.sets / SET_TARGET * 100) + '%' }} />
+                  <div className="is-added" style={{ width: Math.min(m.added, Math.max(0, SET_TARGET - m.sets)) / SET_TARGET * 100 + '%' }} />
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+        <section className="fd-card">
+          <h3 className="fd-card-title">Optional additions</h3>
+          <p className="fd-note fd-sets-note">
+            Your workouts stay as they are unless you add one. Each one is for that day only.
+          </p>
+          {ideas.length ? (
+            <ul className="fd-list">
+              {ideas.map(i => (
+                <li key={i.date + i.ex} className="fd-idea">
+                  <div>
+                    <div className="fd-idea-title">{exName(i.ex)}, {setCount(i.n)}</div>
+                    <div className="fd-note">
+                      {dayLabel(i.date, { weekday: 'long' })}. Takes {i.muscle.toLowerCase()} from {i.from} sets to {i.from + i.n}.
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className={'fd-add' + (i.on ? ' is-on' : '')}
+                    aria-pressed={i.on}
+                    aria-label={'Add ' + exName(i.ex) + ', ' + setCount(i.n) + ', ' + dayLabel(i.date, { weekday: 'long' })}
+                    title={i.on ? 'Tap to take it off' : undefined}
+                    onClick={() => toggle(i)}
+                  >
+                    {i.on ? '✓ Added' : 'Add'}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="fit-empty">Nothing to add for the rest of this week.</p>
+          )}
+        </section>
+      </div>
     </>
   );
 }
@@ -277,6 +329,7 @@ export default function FitnessDashboard({ open, onClose }) {
   useEffect(() => {
     if (!open) return;
     window.addEventListener('centerpost-state-change', refresh);
+    window.addEventListener('centerpost-workout-sync', refresh);
     const observer = new MutationObserver(refresh);
     const panel = document.getElementById('fitnessResults');
     if (panel) observer.observe(panel, { childList: true });
@@ -284,6 +337,7 @@ export default function FitnessDashboard({ open, onClose }) {
     if (workout) observer.observe(workout, { attributes: true, attributeFilter: ['class'] });
     return () => {
       window.removeEventListener('centerpost-state-change', refresh);
+      window.removeEventListener('centerpost-workout-sync', refresh);
       observer.disconnect();
     };
   }, [open, refresh]);
@@ -317,7 +371,7 @@ export default function FitnessDashboard({ open, onClose }) {
               </button>
             ))}
           </nav>
-          <Current />
+          <Current refresh={refresh} />
         </div>
       </div>
     </div>

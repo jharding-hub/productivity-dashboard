@@ -582,6 +582,48 @@ function workoutPlanSets(exercises, muscles){
   }).sort(function(a,b){ return b.sets - a.sets; });
 }
 
+// Sets added to an exercise on a day (workoutAdds, see mergeWorkoutAdds).
+function workoutAddedSets(adds, date, ex){
+  var a = (adds || {})[date + '|' + ex];
+  return a && a.n > 0 ? Math.floor(a.n) : 0;
+}
+
+// What Week coach shows. days = the seven days in order: { date, exercises, done }
+// (done = that day's workout is ticked). Returns
+//   { muscles: [{ name, sets, added }],                    planned sets, most first
+//     tags:    [{ date, ex, n }],                          every added set this week
+//     ideas:   [{ date, ex, n, on, muscle, from }] }       one line per Add button
+// A muscle under target gets one idea: the planned exercise with the fewest sets,
+// earliest first, today or later. An add for an exercise that is no longer planned
+// that day (another workout style was chosen) is left out until it is planned again.
+var WO_SMALL_MUSCLES = ['Biceps', 'Triceps'];   // presses and pulls work them too
+function workoutCoach(days, muscles, adds, today, target){
+  var slots = [], tags = [], ideas = [];
+  days.forEach(function(d){
+    d.exercises.forEach(function(ex){
+      var n = workoutAddedSets(adds, d.date, ex.id);
+      slots.push({ date: d.date, ex: ex.id, sets: parseInt(ex.sets, 10) || 0, n: n, open: d.date >= today && !d.done });
+      if(n) tags.push({ date: d.date, ex: ex.id, n: n });
+    });
+  });
+  var list = workoutPlanSets(slots.map(function(s){ return { id: s.ex, sets: s.sets }; }), muscles);
+  list.forEach(function(m){
+    var mine = slots.filter(function(s){ return muscles[m.name].indexOf(s.ex) !== -1; });
+    var on = mine.filter(function(s){ return s.n; });
+    m.added = on.reduce(function(sum, s){ return sum + s.n; }, 0);
+    var idea = function(s, n, isOn){ ideas.push({ date: s.date, ex: s.ex, n: n, on: isOn, muscle: m.name, from: m.sets }); };
+    if(on.length){
+      on.forEach(function(s){ if(s.date >= today) idea(s, s.n, true); });
+      return;
+    }
+    if(m.sets >= target) return;
+    var best = mine.filter(function(s){ return s.open; })
+      .sort(function(a,b){ return a.sets - b.sets || (a.date < b.date ? -1 : a.date > b.date ? 1 : 0); })[0];
+    if(best) idea(best, Math.min(target - m.sets, WO_SMALL_MUSCLES.indexOf(m.name) !== -1 ? 1 : 3), false);
+  });
+  return { muscles: list, tags: tags, ideas: ideas };
+}
+
 // Cardio totals from finished sessions: this week, and the last 4 weeks (this one
 // and the three before, Monday to Sunday), also split by type, most minutes first.
 // mi is only what was typed. It is never worked out from speed.
@@ -751,7 +793,7 @@ function reconcileLifetimeCounter(inMemory, loadedValue, arrayFloor){
 // there; under Node's CommonJS loader it exposes the pure functions for
 // test/sync-merge.test.mjs.
 if(typeof module!=='undefined' && module.exports){
-  module.exports = { workoutHistoryImportable, workoutHistoryFromLog, mergeWorkoutHistory, sameWorkoutHistory, workoutHistoryCount, workoutSessions, workoutSummary, workoutLiftDays, workoutCoachWeek, workoutPlanSets, workoutTrends, workoutCardio, mergeWorkoutLog, _syncItemTime, mergeById, mergeTombstones, _dropTombstoned, mergeProjects, reconcileSync, reconcileLifetimeCounter, mergeDeviceHeartbeats, DEVICE_HEARTBEAT_MAX, SYNC_ACTIVE_ARRAYS, SYNC_UNION_ARRAYS,
+  module.exports = { workoutHistoryImportable, workoutHistoryFromLog, mergeWorkoutHistory, sameWorkoutHistory, workoutHistoryCount, workoutSessions, workoutSummary, workoutLiftDays, workoutCoachWeek, workoutPlanSets, workoutAddedSets, workoutCoach, workoutTrends, workoutCardio, mergeWorkoutLog, _syncItemTime, mergeById, mergeTombstones, _dropTombstoned, mergeProjects, reconcileSync, reconcileLifetimeCounter, mergeDeviceHeartbeats, DEVICE_HEARTBEAT_MAX, SYNC_ACTIVE_ARRAYS, SYNC_UNION_ARRAYS,
                      mergeTombstoneFloor, isStaleForFloor, SYNC_VERSION, TOMBSTONE_STALE_MARGIN_MS,
                      pruneAllowed, pruneTombstones, TOMBSTONE_MAX_AGE_MS, DEVICE_IGNORE_STALE_DAYS };
 }
