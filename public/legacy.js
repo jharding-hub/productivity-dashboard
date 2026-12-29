@@ -15280,6 +15280,7 @@ var WO_RECOVERY_ACTIVITIES={
 // Field = [key, label, starting value].
 var WO_CARDIO={
   cardio_treadmill:{name:'Treadmill incline walk',fields:[['min','Minutes','30'],['inc','Incline %','12'],['mph','Speed mph','3']]},
+  cardio_treadmill_intervals:{name:'Treadmill intervals',fields:[['min','Total minutes','30'],['mph','Speed mph','3.2'],['lo','Low incline %','7'],['hi','High incline %','15'],['every','Minutes per incline','4']]},
   cardio_weighted_walk:{name:'Weighted walk',fields:[['min','Minutes'],['lb','Pack lb'],['mi','Distance mi']]},
   cardio_run:{name:'Running',fields:[['min','Minutes'],['mi','Distance mi'],['inc','Incline %']]},
   cardio_elliptical:{name:'Elliptical',fields:[['min','Minutes'],['res','Resistance'],['inc','Incline']]},
@@ -15312,10 +15313,14 @@ function _woCardioDone(id){
 function _renderCardioFields(id){
   var start=_woCardioStart(id),done=_woCardioDone(id);
   var clock=function(t){return esc(new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}));};
+  // A speed accepted on the Next 2 weeks tab, until the speed box reaches it.
+  // Only Treadmill intervals gets one, and its second field is the speed.
+  var goal=((state.workoutLog||{})[id]||{}).goal;
   return WO_CARDIO[id].fields.map(function(f){
     return '<label class="wo-cardio-row"><span>'+f[1]+'</span>'
       +'<input class="wo-log-input" type="number" min="0" step="any" inputmode="decimal" value="'+esc(_woCardioVal(id,f))+'" oninput="woCardioLog(\''+id+'\',\''+f[0]+'\',this.value)"></label>';
   }).join('')
+    +(goal&&+goal>+_woCardioVal(id,WO_CARDIO[id].fields[1])?'<div class="wo-target">Goal this time: '+esc(goal)+' mph</div>':'')
     +'<div class="wo-cardio-actions">'
     +'<button type="button" class="wo-set-done'+(start?' is-done':'')+'" onclick="woCardioStart(\''+id+'\','+(start?'false':'true')+',this)" title="'+(start?'Tap to clear the start time':'Save the time you started')+'">'
     +(start?'✓ Started '+clock(start):done?'Start another':'Start')+'</button>'
@@ -15349,6 +15354,10 @@ function woCardioStart(id,on,btn){
   if(on!==!!_woCardioStart(id))woLog(id,'start',on?_woStamp():'');
   _woCardioRefresh(id,btn);
 }
+// The speed accepted on the Next 2 weeks tab. '' takes it off.
+function woSetCardioGoal(mph){
+  woLog('cardio_treadmill_intervals','goal',mph);
+}
 // Saves one completed workout. The id comes from the start time (or from the day,
 // with no Start tap), so two devices finishing the same session make one record.
 function woCardioFinish(id,btn){
@@ -15369,6 +15378,8 @@ function woCardioFinish(id,btn){
       toast('✓ '+WO_CARDIO[id].name+' saved');
     }
     woLog(id,'start','');
+    // The goal speed was reached, so it's used up.
+    if(+numbers.mph>=+state.workoutLog[id].goal)state.workoutLog[id].goal='';
     state.workoutLog[id].end=end;
     state.workoutLog[id].rec=recId;
     save();

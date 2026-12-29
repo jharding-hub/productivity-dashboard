@@ -697,6 +697,35 @@ function workoutCardio(history, today){
   return { week: week, month: month, types: list };
 }
 
+// What to try next on Treadmill intervals, for the Next 2 weeks tab. sessions
+// come from workoutSessions (newest first), heart from workoutHeart in the same
+// order. Sessions count while speed, inclines and block length match the newest
+// one and the total time is within 5 minutes of it. After 3, the speed goes up
+// 0.1 mph when the average heart rate fell 3 beats or more from the first of
+// those 3 to the last. Returns null with no session, else
+// { date, mph, lo, hi, every, n, was, now, step, next }. was / now = average heart
+// rate, null when unknown. step = 'wait' (under 3), 'faster', 'stay' or 'feel'
+// (3 sessions with no heart rate to compare). next = the speed to try, or null.
+function workoutIntervals(sessions, heart){
+  var mine = [];
+  sessions.forEach(function(w, i){
+    if(w.cardio && w.cardio.type === 'cardio_treadmill_intervals')
+      mine.push({ date: w.date, c: w.cardio, hr: (heart && heart[i] && heart[i].avg) || null });
+  });
+  if(!mine.length) return null;
+  var c = mine[0].c, n = 0;
+  function same(x){
+    return ['mph','lo','hi','every'].every(function(k){ return +x[k] === +c[k]; })
+      && Math.abs((+x.min || 0) - (+c.min || 0)) <= 5;
+  }
+  while(n < mine.length && same(mine[n].c)) n++;
+  var now = mine[0].hr, was = n >= 3 ? mine[2].hr : null, mph = +c.mph || 0;
+  var step = n < 3 || !mph ? 'wait' : !now || !was ? 'feel' : was - now >= 3 ? 'faster' : 'stay';
+  return { date: mine[0].date, mph: mph, lo: +c.lo || 0, hi: +c.hi || 0, every: +c.every || 0, n: n,
+           was: was, now: now, step: step,
+           next: step === 'faster' || step === 'feel' ? Math.round((mph + 0.1) * 10) / 10 : null };
+}
+
 // Strength trends: each exercise's best set in its last session against its best
 // set in the session before. kinds = WO_EXERCISES in legacy.js, read for:
 //   help  - the weight is assistance, so less is better
@@ -1061,7 +1090,7 @@ function reconcileLifetimeCounter(inMemory, loadedValue, arrayFloor){
 // there; under Node's CommonJS loader it exposes the pure functions for
 // test/sync-merge.test.mjs.
 if(typeof module!=='undefined' && module.exports){
-  module.exports = { workoutHistoryImportable, workoutHistoryFromLog, mergeWorkoutHistory, sameWorkoutHistory, workoutHistoryCount, workoutSessions, workoutSummary, workoutLiftDays, workoutDayStrip, workoutHeart, workoutCoachWeek, workoutPlanSets, workoutAddedSets, workoutCoach, workoutTrends, workoutLifts, workoutTarget, workoutTargetText, workoutNext, workoutWatchCards, workoutCardio, mergeWorkoutLog, _syncItemTime, mergeById, mergeTombstones, _dropTombstoned, mergeProjects, reconcileSync, reconcileLifetimeCounter, mergeDeviceHeartbeats, DEVICE_HEARTBEAT_MAX, SYNC_ACTIVE_ARRAYS, SYNC_UNION_ARRAYS,
+  module.exports = { workoutHistoryImportable, workoutHistoryFromLog, mergeWorkoutHistory, sameWorkoutHistory, workoutHistoryCount, workoutSessions, workoutSummary, workoutLiftDays, workoutDayStrip, workoutHeart, workoutCoachWeek, workoutPlanSets, workoutAddedSets, workoutCoach, workoutTrends, workoutLifts, workoutTarget, workoutTargetText, workoutNext, workoutWatchCards, workoutCardio, workoutIntervals, mergeWorkoutLog,_syncItemTime, mergeById, mergeTombstones, _dropTombstoned, mergeProjects, reconcileSync, reconcileLifetimeCounter, mergeDeviceHeartbeats, DEVICE_HEARTBEAT_MAX, SYNC_ACTIVE_ARRAYS, SYNC_UNION_ARRAYS,
                      mergeTombstoneFloor, isStaleForFloor, SYNC_VERSION, TOMBSTONE_STALE_MARGIN_MS,
                      pruneAllowed, pruneTombstones, TOMBSTONE_MAX_AGE_MS, DEVICE_IGNORE_STALE_DAYS };
 }

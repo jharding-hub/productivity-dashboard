@@ -351,6 +351,7 @@ function inclineAndSpeed(cardio) {
   const out = [];
   // The elliptical's incline is a machine setting, not a percentage.
   if (cardio.inc) out.push(cardio.type === 'cardio_elliptical' ? 'incline ' + cardio.inc : cardio.inc + '%');
+  if (cardio.lo && cardio.hi) out.push(cardio.lo + '% and ' + cardio.hi + '%');
   if (cardio.mph) out.push(cardio.mph + ' mph');
   return out.join(', ') || 'Not logged';
 }
@@ -924,6 +925,40 @@ function WatchCards({ watch, today }) {
   );
 }
 
+// The one cardio suggestion. The rule is in workoutIntervals.
+function IntervalCard({ card, on, onToggle }) {
+  const { step, mph, lo, hi, every, n, was, now, next, date } = card;
+  const title = 'Treadmill intervals: ' + (next
+    ? 'try ' + next + ' mph' + (step === 'feel' ? ' if it felt manageable' : '')
+    : 'stay at ' + mph + ' mph');
+  const why = {
+    wait: n + ' of 3 sessions at these settings. A suggestion comes after the third.',
+    faster: 'Average heart rate went from ' + was + ' to ' + now + ' over your last 3 sessions at these settings. A drop of 3 or more means go faster.',
+    stay: 'Average heart rate went from ' + was + ' to ' + now + ' over your last 3 sessions at these settings. It needs to drop 3 or more before you go faster.',
+    feel: 'You have 3 sessions at these settings, with no heart rate to compare.',
+  }[step];
+  const st = step === 'faster' ? 'good' : step === 'stay' ? 'keep' : '';
+  return (
+    <li className={'fd-card fd-next' + (on ? ' has-adds' : '')}>
+      <NextTop st={st} kind={next ? 'Go faster' : 'Keep your speed'} when="Cardio days" />
+      <h4 className="fd-next-title">{title}</h4>
+      <CardText data={dayLabel(date, DATE) + ': ' + mph + ' mph, ' + lo + '% and ' + hi + '% incline, ' + every + ' minutes each. ' + why} />
+      {next && (
+        <button
+          type="button"
+          className={'fd-add' + (on ? ' is-on' : '')}
+          aria-pressed={on}
+          aria-label={'Accept ' + title}
+          title={on ? 'Tap to take it off' : undefined}
+          onClick={onToggle}
+        >
+          {on ? '✓ Accepted' : 'Accept'}
+        </button>
+      )}
+    </li>
+  );
+}
+
 function NextTab({ refresh, watch }) {
   // An older cached sync-merge.js can lack workoutNext.
   const ready = window.WO_DAYS && window.WO_TRACKS && window.WO_MUSCLES && window.WO_EXERCISES && window.state
@@ -937,7 +972,16 @@ function NextTab({ refresh, watch }) {
   const lifts = window.workoutLifts(window._woHist, today, days.slice(0, 7), window.WO_EXERCISES, window._woEquip);
   const { tags, cards } = window.workoutNext(
     days, lifts, window.WO_MUSCLES, window.state.workoutTargets, window.state.workoutAdds, today, SET_TARGET);
-  const accepted = cards.filter(c => c.on).length;
+  // An older cached sync-merge.js or legacy.js can lack these.
+  const intervals = typeof window.workoutIntervals === 'function' && typeof window.woSetCardioGoal === 'function'
+    ? window.workoutIntervals(workouts.sessions, readHeart(workouts.sessions, watch)) : null;
+  const goal = ((window.state.workoutLog || {}).cardio_treadmill_intervals || {}).goal;
+  const intervalsOn = !!(intervals && intervals.next) && +goal === intervals.next;
+  const toggleIntervals = () => {
+    window.woSetCardioGoal(intervalsOn ? '' : String(intervals.next));
+    refresh();
+  };
+  const accepted = cards.filter(c => c.on).length + (intervalsOn ? 1 : 0);
   const slotSets = card => days.find(d => d.date === card.dates[0]).exercises.find(e => e.id === card.ex).sets;
   const tagText = ({ ex, n, step }) => window.WO_EXERCISES[ex].name + ', '
     + (step ? window.workoutTargetText(step, !!window.WO_EXERCISES[ex].help, window._woEquip(ex)) : setCount(n));
@@ -977,8 +1021,9 @@ function NextTab({ refresh, watch }) {
         <p className="fd-note fd-sets-note">
           Your workouts stay as they are unless you accept one. It then shows on the Workout screen on those days.
         </p>
-        {cards.length ? (
+        {cards.length || intervals ? (
           <ul className="fd-nexts">
+            {intervals && <IntervalCard card={intervals} on={intervalsOn} onToggle={toggleIntervals} />}
             {cards.map(c => (
               <NextCard
                 key={c.ex + (c.step ? c.step.do + c.step.w : '+' + c.n + c.dates[c.dates.length - 1])}

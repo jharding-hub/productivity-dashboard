@@ -232,6 +232,11 @@ Completed" checkbox:
 | Elliptical | Minutes, resistance, incline |
 | Step mill | Minutes, level, floors |
 | Spin bike | Minutes, resistance, cadence rpm |
+| Treadmill intervals (added 2026-12-29) | Total minutes, speed mph, low incline %, high incline %, minutes per incline |
+
+Treadmill intervals is the one cardio type with a suggestion, on the Next 2 weeks
+tab. The rule is `workoutIntervals()` in `public/sync-merge.js`. Accept saves the
+speed as `goal` on its `workoutLog` entry, and the Workout screen shows it.
 
 - Start and Finish buttons save the times. Finishing counts as one completed
   workout, so the counter keeps working.

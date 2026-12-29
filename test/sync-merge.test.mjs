@@ -1686,7 +1686,7 @@ test('FIX (new id + tombstone): the moved item exists once, only at its new loca
     };
     const values = html => [...html.matchAll(/ value="([^"]*)" oninput/g)].map(m => m[1]);
     const phone = device(), mac = device();
-    assert.equal(Object.keys(phone.WO_CARDIO).length, 6);
+    assert.equal(Object.keys(phone.WO_CARDIO).length, 7);
     assert.equal(phone._woCardioLast(), 'cardio_treadmill');
     assert.deepEqual(values(phone._renderCardioFields('cardio_treadmill')), ['30', '12', '3']);
     phone.woLog('cardio_treadmill', 'min', '35');
@@ -1759,6 +1759,47 @@ test('FIX (new id + tombstone): the moved item exists once, only at its new loca
     assert.equal(phone._woCardioStart('cardio_run'), '');
     assert.equal(phone._woCardioDone(T), '');
     assert.equal(phone._woCardioVal('cardio_run', ['min']), '20');
+  });
+
+  test('workout 17: treadmill intervals suggest a speed after 3 sessions, and Finish uses it up', () => {
+    const { workoutIntervals, workoutSessions } = require('../public/sync-merge.js');
+    const T = 'cardio_treadmill_intervals';
+    const rec = (day, over = {}) => ({ id: 'r' + day, type: 'cardio', date: `2026-01-0${day}`, end: `2026-01-0${day}T12:00:00Z`,
+      cardio: { type: T, min: '20', mph: '2', lo: '5', hi: '10', every: '3', ...over } });
+    const run = (records, avgs) => workoutIntervals(workoutSessions({ workouts: records }), (avgs || []).map(a => a && { avg: a }));
+    const three = [rec(1), rec(3), rec(5)];
+
+    assert.equal(run([]), null);
+    assert.equal(run(three.slice(0, 2)).step, 'wait');
+    // Heart rates are newest first, as workoutHeart gives them.
+    const faster = run(three, [137, 139, 140]);
+    assert.deepEqual([faster.step, faster.was, faster.now, faster.next], ['faster', 140, 137, 2.1]);
+    assert.deepEqual([run(three, [138, 139, 140]).step, run(three, [138, 139, 140]).next], ['stay', null]);
+    assert.deepEqual([run(three).step, run(three).next], ['feel', 2.1]);
+    assert.equal(run(three, [137, 139, null]).step, 'feel');
+    // Changed settings, or a much shorter session, start the count again.
+    assert.equal(run([rec(1), rec(3), rec(5, { mph: '2.1' })]).n, 1);
+    assert.equal(run([rec(1), rec(3, { min: '10' }), rec(5)]).n, 1);
+    assert.equal(run([rec(1, { min: '24' }), rec(3), rec(5)]).n, 3);
+
+    const src = readFileSync(new URL('../public/legacy.js', import.meta.url), 'utf8');
+    const grab = n => { const m = src.match(new RegExp('^function ' + n + '\\([\\s\\S]*?^\\}', 'm')); assert.ok(m, n + ' found'); return m[0]; };
+    const table = src.match(/^var WO_CARDIO=\{[\s\S]*?^\};/m)[0];
+    const names = ['_woLocalDayKey', '_woStamp', '_woCardioVal', '_woCardioStart', '_woCardioDone', '_renderCardioFields', '_woCardioRefresh',
+      '_woCardioNumbers', 'woCardioLog', 'woSetCardioGoal', 'woCardioFinish', '_woAddCompleted', 'woLog'];
+    const state = { workoutLog: {}, completedWorkouts: [], workoutLifetimeCount: 0 };
+    const api = new Function('state', 'save', 'esc', 'toast', 'WO_DAYS', 'WO_ACTIVE_DAY', '_woHistoryTouch', '_woHistoryCapture', 'updateCompletedWorkoutsCounter',
+      table + names.map(grab).join('\n') + ';return {' + names.join(',') + '};')(
+      state, () => {}, String, () => {}, [{ label: 'Tuesday' }], 0, () => {}, () => {}, () => {});
+
+    api.woSetCardioGoal('3.3');
+    assert.match(api._renderCardioFields(T), /Goal this time: 3\.3 mph/);
+    api.woCardioLog(T, 'mph', '3.3');
+    assert.doesNotMatch(api._renderCardioFields(T), /Goal this time/);
+    api.woCardioFinish(T);
+    assert.equal(state.workoutLog[T].goal, '');
+    assert.equal(state.completedWorkouts[0].cardio.mph, '3.3');
+    assert.ok(!('goal' in state.completedWorkouts[0].cardio));
   });
 
   test('workout 13: history and old exports keep a real set time and refuse a bad one', () => {
