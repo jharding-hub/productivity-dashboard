@@ -238,6 +238,13 @@ Treadmill intervals is the one cardio type with a suggestion, on the Next 2 week
 tab. The rule is `workoutIntervals()` in `public/sync-merge.js`. Accept saves the
 speed as `goal` on its `workoutLog` entry, and the Workout screen shows it.
 
+Edit and Remove (added 2026-12-29) are on the Log tab of Personal Wellness, for
+cardio only: `woCardioEdit()` and `woCardioRemove()`. Remove records the id in
+`_archiveTombstones`. `mergeWorkoutHistory()` takes that map as its fourth argument
+and drops those workouts, so pass it at every call that has `state`. An iPhone build
+from before this still shows a removed workout that its own history copy holds.
+`workoutLifetimeCount` never goes down.
+
 - Start and Finish buttons save the times. Finishing counts as one completed
   workout, so the counter keeps working.
 - After the first entry, each type fills in with the last numbers.

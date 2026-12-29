@@ -3374,7 +3374,28 @@ body:has(#loginGate:not(.hidden)) :is(#statusBar,#mobileTabBar,#axis-assistant-r
 .fd-table th,.fd-table td{padding:10px 14px 10px 0;text-align:left;vertical-align:top;font-weight:400;border-top:1px solid var(--border);}
 .fd-table thead th{border-top:0;color:var(--text-dim);font-size:calc(14px * var(--type-scale,1));}
 .fd-table tbody th{font-weight:600;white-space:nowrap;}
+.fd-table .fd-row-actions{padding-right:0;}
+.fd-row-actions div{display:flex;justify-content:flex-end;gap:6px;}
+.fd-row-actions .btn{min-width:84px;min-height:44px;justify-content:center;}
+.fd-edit{box-sizing:border-box;max-width:460px;padding:6px 14px 14px;background:var(--surface-raised);border:1px solid var(--border);border-radius:var(--radius-sm);}
+.fd-edit .wo-ex-select{min-height:44px;}
+.fd-edit .wo-log-input{min-height:44px;}
+.fd-edit-actions{display:flex;gap:10px;margin-top:10px;}
+.fd-edit-actions .btn{flex:1;min-height:44px;justify-content:center;}
+.fd-edit-error{margin:8px 0 0;color:var(--text);font-size:calc(14px * var(--type-scale,1));font-weight:600;}
 .fd-lifts{min-width:0;}
+/* Recent cardio on a phone: each session is a block, so nothing hides off to the side. */
+@media (max-width:700px){
+  .fd-log{display:block;min-width:0;}
+  .fd-log thead{display:none;}
+  .fd-log tbody{display:block;}
+  .fd-log tr{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;padding:14px 0;border-top:1px solid var(--border);}
+  .fd-log .fd-edit-row{display:block;padding-top:0;border-top:0;}
+  .fd-log th,.fd-log td{display:block;padding:0;border:0;overflow-wrap:anywhere;}
+  .fd-log [data-label]::before{content:attr(data-label);display:block;color:var(--text-dim);font-size:calc(13px * var(--type-scale,1));font-weight:400;}
+  .fd-log .fd-row-actions{grid-column:1 / -1;}
+  .fd-log .fd-row-actions .btn{flex:1;}
+}
 .fd-lifts tbody th{white-space:normal;}
 .fd-lift-sets{font-variant-numeric:tabular-nums;}
 /* Status colors. The classes that pick --bar are at the top of this file. */

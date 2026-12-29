@@ -1802,6 +1802,76 @@ test('FIX (new id + tombstone): the moved item exists once, only at its new loca
     assert.ok(!('goal' in state.completedWorkouts[0].cardio));
   });
 
+  test('workout 18: a cardio workout can be edited or removed, on every device, and logged again', () => {
+    const SM = require('../public/sync-merge.js');
+    const src = readFileSync(new URL('../public/legacy.js', import.meta.url), 'utf8');
+    const grab = n => { const m = src.match(new RegExp('^function ' + n + '\\([\\s\\S]*?^\\}', 'm')); assert.ok(m, n + ' found'); return m[0]; };
+    const table = src.match(/^var WO_CARDIO=\{[\s\S]*?^\};/m)[0];
+    const names = ['_woLocalDayKey', '_woStamp', '_woCardioLast', '_woCardioVal', '_woCardioStart', '_woCardioDone', '_renderCardioFields', '_woCardioRefresh',
+      '_woCardioNumbers', 'woCardioLog', 'woCardioFinish', '_woAddCompleted', 'woLog', '_archiveTombstone', '_woCardioForm', '_woCardioSaved', 'woCardioRemove', 'woCardioEdit'];
+    const device = () => {
+      const state = { workoutLog: {}, completedWorkouts: [], workoutLifetimeCount: 0 }, hist = { items: [], workouts: [] };
+      const capture = () => Object.assign(hist, SM.mergeWorkoutHistory({ workouts: state.completedWorkouts }, hist, true, state._archiveTombstones));
+      return { state, hist, capture, ...new Function('state', '_woHist', '_woHistoryCapture', 'save', 'esc', 'toast', 'WO_DAYS', 'WO_ACTIVE_DAY', '_woHistoryTouch', '_woHistoryMirror', 'updateCompletedWorkoutsCounter',
+        table + names.map(grab).join('\n') + ';return {' + names.join(',') + '};')(
+        state, hist, capture, () => {}, String, () => {}, [{ label: 'Tuesday' }], 0, () => {}, () => {}, () => {}) };
+    };
+    const sync = (a, b) => {
+      const all = reconcileSync(a.state, b.state);
+      [a, b].forEach(d => { ['workoutLog', 'completedWorkouts', '_archiveTombstones'].forEach(k => { d.state[k] = structuredClone(all[k]); }); });
+      // A device that hasn't heard of the removal writes its copy first.
+      const doc = SM.mergeWorkoutHistory(a.hist, b.hist, true);
+      [a, b].forEach(d => { d.hist.workouts = structuredClone(doc.workouts); d.capture(); });
+    };
+    const WALK = 'cardio_treadmill', INT = 'cardio_treadmill_intervals', mac = device(), phone = device();
+    mac.woCardioLog(WALK, 'min', '20'); mac.woCardioFinish(WALK);
+    mac.woCardioLog(INT, 'min', '21'); mac.woCardioFinish(INT);
+    mac.state.workoutLog[INT].u += 1000;
+    sync(mac, phone);
+    const [walk, ints] = phone.state.completedWorkouts.map(r => r.id);
+    assert.equal(phone.hist.workouts.length, 2);
+
+    mac.woCardioRemove(walk);
+    assert.equal(mac.hist.workouts.length, 1);
+    sync(mac, phone); sync(phone, mac);
+    [mac, phone].forEach(d => {
+      assert.deepEqual(d.state.completedWorkouts.map(r => r.id), [ints]);
+      assert.deepEqual(d.hist.workouts.map(r => r.id), [ints], 'a stale copy does not bring it back');
+      assert.equal(d._woCardioDone(WALK), '', 'the form can finish that type again');
+      assert.equal(d._woCardioLast(), INT, 'removing does not change the type the form opens on');
+    });
+    // The same type, the same day, still with no Start: the used-up id is not reused.
+    mac.woCardioFinish(WALK); sync(mac, phone);
+    assert.equal(phone.hist.workouts.length, 2);
+    assert.ok(!phone.hist.workouts.some(r => r.id === walk));
+
+    // Same type: the form keeps up, so a later correction there starts from the edit.
+    mac.woCardioEdit(ints, INT, { min: '25', mph: '2', lo: '', junk: '9' }); sync(mac, phone);
+    const edited = phone.hist.workouts.find(r => r.id === ints);
+    assert.deepEqual(edited.cardio, { type: INT, min: '25', mph: '2' });
+    assert.equal(phone._woCardioVal(INT, ['min']), '25');
+    // No minutes: nothing changes.
+    mac.woCardioEdit(ints, INT, { min: '' });
+    assert.equal(mac.state.completedWorkouts.find(r => r.id === ints).cardio.min, '25');
+    // Another type: the form lets go, and finishing the old type makes its own record.
+    mac.woCardioEdit(ints, 'cardio_run', { min: '25', mi: '2' }); sync(mac, phone);
+    const run = phone.hist.workouts.find(r => r.id === ints);
+    assert.equal(run.workoutName, 'Cardio: Running'); assert.deepEqual(run.cardio, { type: 'cardio_run', min: '25', mi: '2' });
+    assert.equal(phone._woCardioDone(INT), '');
+    phone.woCardioFinish(INT);
+    assert.equal(phone.hist.workouts.filter(r => r.cardio.type === INT).length, 1);
+    assert.equal(phone.hist.workouts.length, 3);
+
+    // One that only the history still has, last changed by a device whose clock ran ahead.
+    const ahead = new Date(Date.now() + 9e6).toISOString();
+    mac.hist.workouts.push({ id: 'old', type: 'cardio', date: '2025-01-05', end: '2025-01-05T09:00:00Z', updatedAt: ahead, cardio: { type: WALK, min: '9' } });
+    phone.hist.workouts.push(structuredClone(mac.hist.workouts.at(-1)));
+    mac.woCardioEdit('old', WALK, { min: '11' }); sync(phone, mac);
+    assert.equal(phone.hist.workouts.find(r => r.id === 'old').cardio.min, '11');
+    phone.woCardioRemove('old'); sync(mac, phone);
+    assert.ok(!mac.hist.workouts.some(r => r.id === 'old'));
+  });
+
   test('workout 13: history and old exports keep a real set time and refuse a bad one', () => {
     const SM = require('../public/sync-merge.js');
     const t = '2026-01-05T17:30:00-05:00';
@@ -2179,6 +2249,19 @@ test('panels: a new one starts hidden, and an older build cannot hide it again',
     assert.deepEqual(got, [{ avg: 100, max: 130 }, { avg: 90, max: 101 }, null, { avg: 101, max: null },
       { avg: 93, max: 104 }, null, null, null, null]);
     assert.deepEqual(workoutHeart([s('2026-01-01', 'lift')], null), [null]);
+  });
+
+  test('watch heart rate: two workouts each side pair up in order, and a mismatch is counted', () => {
+    const { workoutHeart, workoutWatchMatch } = require('../public/sync-merge.js');
+    const s = (date, type) => ({ date, type }), w = (date, type, avgHr, maxHr) => ({ date, type, avgHr, maxHr });
+    const watch = [w('2026-01-02', 'Walking', 95, 110), w('2026-01-02', 'Cycling', 105, 120), w('2026-01-01', 'Walking', 91, 100)];
+    assert.deepEqual(workoutHeart([s('2026-01-02', 'cardio'), s('2026-01-02', 'recovery')], watch), [{ avg: 95, max: 110 }, { avg: 105, max: 120 }]);
+    // One walk logged twice: no guess. With the extra one gone, it matches.
+    const twice = [s('2026-01-01', 'cardio'), s('2026-01-01', 'cardio')];
+    assert.deepEqual(workoutHeart(twice, watch), [null, null]);
+    assert.deepEqual(workoutWatchMatch(twice, watch)[0], { logged: 2, worn: 1, match: null });
+    assert.deepEqual(workoutHeart(twice.slice(1), watch), [{ avg: 91, max: 100 }]);
+    assert.equal(workoutWatchMatch([s('2026-01-03', 'cardio')], watch)[0].worn, 0);
   });
 
   test('results 2: sets with no tick still count once; blanks, warm-ups and undated sets do not', () => {

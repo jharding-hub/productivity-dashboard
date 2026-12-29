@@ -188,6 +188,21 @@ function readHeart(sessions, watch) {
   return window.workoutHeart(sessions, watch.data.workouts);
 }
 
+// Why each session has no heart rate, in the same order. '' when it has one, or
+// when the watch numbers aren't here to say.
+const WATCH_DAYS = 60;   // how far back jarvis asks (WORKOUT_DAYS)
+function readHeartGaps(sessions, watch, today) {
+  if (!watch.data || !watch.data.workouts || typeof window.workoutWatchMatch !== 'function') return sessions.map(() => '');
+  const p = today.split('-');
+  const first = window._woLocalDayKey(new Date(+p[0], +p[1] - 1, +p[2] - WATCH_DAYS + 1));
+  return window.workoutWatchMatch(sessions, watch.data.workouts).map((m, i) => {
+    if (sessions[i].date < first) return 'Over ' + WATCH_DAYS + ' days ago';
+    if (!m.worn) return 'No watch workout found';
+    if (m.logged !== m.worn) return m.logged + (m.logged === 1 ? ' entry, ' : ' entries, ') + m.worn + ' watch workout' + (m.worn === 1 ? '' : 's');
+    return m.match.avgHr ? '' : 'Not recorded';
+  });
+}
+
 // Shown to the owner only, while athletedata isn't connected.
 function ConnectCard() {
   const [status, setStatus] = useState(''); // '' | 'busy' | 'failed'
@@ -281,6 +296,7 @@ function TodayTab({ watch }) {
   const energy = checkin && ENERGY[checkin.energy];
   const days = watch.data && watch.data.days;
   const heart = readHeart(sessions, watch);
+  const gaps = readHeartGaps(sessions, watch, today);
   const st = todayStatus(days, today, workouts, checkin && checkin.energy);
   const cards = watch.data && typeof window.workoutWatchCards === 'function' ? window.workoutWatchCards(watch.data, today) : {};
 
@@ -331,7 +347,7 @@ function TodayTab({ watch }) {
               {sessions.slice(0, 3).map((w, i) => (
                 <li key={w.date + w.type + i}>
                   <span><span className={'fd-square ' + dayClass(w.type)} aria-hidden="true" />{dayLabel(w.date)}, {sessionName(w)}</span>
-                  <span className="fd-note">{w.min ? w.min + ' min' : 'No length'}, average heart rate {heart[i] ? heart[i].avg : NA}</span>
+                  <span className="fd-note">{w.min ? w.min + ' min' : 'No length'}, average heart rate {heart[i] ? heart[i].avg : NA}{gaps[i] && ' (' + gaps[i] + ')'}</span>
                 </li>
               ))}
             </ul>
@@ -399,13 +415,67 @@ function WalkCard({ watch }) {
   );
 }
 
-function LogTab({ watch }) {
+// Changes one finished cardio session. What is typed lives here, so a sync that
+// redraws the page can't wipe it. A new type keeps the numbers both types have.
+function CardioEdit({ session, onSave, onCancel }) {
+  const [type, setType] = useState(session.cardio.type);
+  const [numbers, setNumbers] = useState(session.cardio);
+  const [error, setError] = useState('');
+  const save = e => {
+    e.preventDefault();
+    if (!(+numbers.min > 0)) { setError('Type your minutes first.'); return; }
+    onSave(type, numbers);
+  };
+  return (
+    <form className="fd-edit" onSubmit={save}>
+      <label className="wo-cardio-row">
+        <span>Cardio type</span>
+        <select className="wo-ex-select" value={type} onChange={e => setType(e.target.value)}>
+          {Object.keys(window.WO_CARDIO).map(id => <option key={id} value={id}>{window.WO_CARDIO[id].name}</option>)}
+        </select>
+      </label>
+      {window.WO_CARDIO[type].fields.map(([key, label]) => (
+        <label key={key} className="wo-cardio-row">
+          <span>{label}</span>
+          <input className="wo-log-input" type="number" min="0" step="any" inputMode="decimal"
+            value={numbers[key] ?? ''} onChange={e => setNumbers({ ...numbers, [key]: e.target.value })} />
+        </label>
+      ))}
+      {error && <p className="fd-edit-error" role="alert">{error}</p>}
+      <div className="fd-edit-actions">
+        <button type="submit" className="btn btn-accent">Save</button>
+        <button type="button" className="btn" onClick={onCancel}>Cancel</button>
+      </div>
+    </form>
+  );
+}
+
+const RECENT = 4;   // cardio sessions listed before Show all
+
+function LogTab({ watch, refresh }) {
+  const [editing, setEditing] = useState(null);   // the id of the session being edited
+  const [all, setAll] = useState(false);
   const today = window._woLocalDayKey();
   const workouts = readWorkouts(today);
   const sessions = workouts ? workouts.sessions : [];
   // Matched against every session, so a second workout that day isn't missed.
   const heart = readHeart(sessions, watch);
-  const recent = sessions.map((w, i) => ({ ...w, heart: heart[i] })).filter(w => w.type === 'cardio').slice(0, 4);
+  const gaps = readHeartGaps(sessions, watch, today);
+  const cardio = sessions.map((w, i) => ({ ...w, heart: heart[i], gap: gaps[i] })).filter(w => w.type === 'cardio');
+  const recent = all ? cardio : cardio.slice(0, RECENT);
+  // An older cached legacy.js can lack these.
+  const canChange = typeof window.woCardioRemove === 'function' && typeof window.woCardioEdit === 'function';
+  const label = w => (w.name.replace(/^Cardio: /, '') || 'Cardio') + ', ' + dayLabel(w.date);
+  const remove = w => window._confirm('Remove ' + label(w) + '? This can\'t be undone.', () => {
+    window.woCardioRemove(w.id);
+    if (editing === w.id) setEditing(null);
+    refresh();
+  }, { destructive: true, confirmText: 'Remove' });
+  const save = (w, type, numbers) => {
+    window.woCardioEdit(w.id, type, numbers);
+    setEditing(null);
+    refresh();
+  };
 
   return (
     <>
@@ -423,7 +493,7 @@ function LogTab({ watch }) {
         <h3 className="fd-card-title">Recent cardio</h3>
         {recent.length ? (
           <div className="fd-scroll">
-            <table className="fd-table">
+            <table className="fd-table fd-log">
               <thead>
                 <tr>
                   <th scope="col">Day</th>
@@ -432,24 +502,52 @@ function LogTab({ watch }) {
                   <th scope="col">Average heart rate</th>
                   <th scope="col">Peak</th>
                   <th scope="col">Incline and speed</th>
+                  {canChange && <th scope="col" className="fd-row-actions"><span className="sr-only">Edit or remove</span></th>}
                 </tr>
               </thead>
               <tbody>
                 {recent.map((w, i) => (
-                  <tr key={w.date + w.name + i}>
-                    <th scope="row">{dayLabel(w.date)}</th>
-                    <td>{w.name.replace(/^Cardio: /, '') || 'Cardio'}</td>
-                    <td>{w.min ? w.min + ' min' : 'No length'}</td>
-                    <td className={w.heart ? undefined : 'fd-note'}>{w.heart ? w.heart.avg : NA}</td>
-                    <td className={w.heart && w.heart.max ? undefined : 'fd-note'}>{(w.heart && w.heart.max) || NA}</td>
-                    <td>{inclineAndSpeed(w.cardio)}</td>
+                  <Fragment key={w.id || w.date + w.name + i}>
+                  <tr>
+                    <th scope="row" data-label="Day">{dayLabel(w.date)}</th>
+                    <td data-label="Type">{w.name.replace(/^Cardio: /, '') || 'Cardio'}</td>
+                    <td data-label="Length">{w.min ? w.min + ' min' : 'No length'}</td>
+                    <td data-label="Average heart rate" className={w.heart ? undefined : 'fd-note'}>{w.heart ? w.heart.avg : w.gap || NA}</td>
+                    <td data-label="Peak" className={w.heart && w.heart.max ? undefined : 'fd-note'}>{(w.heart && w.heart.max) || NA}</td>
+                    <td data-label="Incline and speed">{inclineAndSpeed(w.cardio)}</td>
+                    {canChange && (
+                      <td className="fd-row-actions">
+                        {w.id && (
+                          <div>
+                            {w.cardio && window.WO_CARDIO[w.cardio.type] && (
+                              <button type="button" className="btn" aria-label={'Edit ' + label(w)} aria-expanded={editing === w.id}
+                                onClick={() => setEditing(editing === w.id ? null : w.id)}>Edit</button>
+                            )}
+                            <button type="button" className="btn" aria-label={'Remove ' + label(w)} onClick={() => remove(w)}>Remove</button>
+                          </div>
+                        )}
+                      </td>
+                    )}
                   </tr>
+                  {editing === w.id && w.id && (
+                    <tr className="fd-edit-row">
+                      <td colSpan={7}>
+                        <CardioEdit session={w} onSave={(type, numbers) => save(w, type, numbers)} onCancel={() => setEditing(null)} />
+                      </td>
+                    </tr>
+                  )}
+                  </Fragment>
                 ))}
               </tbody>
             </table>
           </div>
         ) : (
           <p className="fit-empty">Your cardio sessions will show here.</p>
+        )}
+        {cardio.length > RECENT && (
+          <button type="button" className="btn fit-more-btn" aria-expanded={all} onClick={() => setAll(!all)}>
+            {all ? 'Show fewer' : 'Show all ' + cardio.length}
+          </button>
         )}
       </section>
     </>

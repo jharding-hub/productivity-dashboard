@@ -423,9 +423,10 @@ function _woMergeRecord(l, c, preferLocal){
   return out;
 }
 
-// Union of two histories. Nothing is ever dropped. preferLocal only decides a
-// tie between two different copies of a set that carry no newer stamp.
-function mergeWorkoutHistory(local, cloud, preferLocal){
+// Union of two histories. Nothing is dropped except a finished workout the user
+// removed: removed = state._archiveTombstones, { id: removedAtISO }. preferLocal
+// only decides a tie between two copies of a set that carry no newer stamp.
+function mergeWorkoutHistory(local, cloud, preferLocal, removed){
   local = local || {}; cloud = cloud || {};
   var byId = Object.create(null), order = [];
   (cloud.items || []).forEach(function(r){ if(r && r.id != null && !(r.id in byId)){ byId[r.id] = r; order.push(r.id); } });
@@ -435,7 +436,7 @@ function mergeWorkoutHistory(local, cloud, preferLocal){
     byId[r.id] = _woMergeRecord(r, byId[r.id], preferLocal);
   });
   return { items: order.map(function(id){ return byId[id]; }),
-           workouts: mergeById(local.workouts, cloud.workouts) };
+           workouts: _dropTombstoned(mergeById(local.workouts, cloud.workouts), removed || {}) };
 }
 
 // Which sessions in an export file could be ADDED to this history (step 3d).
@@ -507,8 +508,8 @@ function workoutHistoryCount(h){
 // ── Workout results (docs/plans/workout-tool.md, step 10) ─────────────────
 // Read-only sums over the history, for the Personal Wellness panel.
 //
-// Every workout as { date, at, type:'lift'|'cardio'|'recovery', name, min },
-// newest first. A day with logged sets and no completed lifting record is still
+// Every workout as { id, date, at, type:'lift'|'cardio'|'recovery', name, min },
+// newest first. id is the finished record's, missing when there is only sets. A day with logged sets and no completed lifting record is still
 // one lifting workout: sync emptied the completed list until 2026-12-27, and the
 // checkbox can be forgotten. The incline warm-up alone is not a workout.
 // at = when it finished, for sorting within a day. min = length, 0 when unknown.
@@ -527,7 +528,7 @@ function workoutSessions(history){
     var min = r.start && r.end ? Math.round((Date.parse(r.end) - Date.parse(r.start)) / 60000) : 0;
     if(type === 'cardio' && r.cardio && +r.cardio.min > 0) min = Math.round(+r.cardio.min);
     if(type === 'lift') lifted[date] = true;
-    out.push({ date: date, at: at, type: type, name: String(r.workoutName || ''), min: min > 0 ? min : 0,
+    out.push({ id: r.id, date: date, at: at, type: type, name: String(r.workoutName || ''), min: min > 0 ? min : 0,
                cardio: type === 'cardio' && r.cardio || null });
   });
   var setDays = Object.create(null);
@@ -582,12 +583,13 @@ function workoutDayStrip(history, today, count){
   return out;
 }
 
-// Heart rate for each session from workoutSessions, in the same order: { avg, max }
-// or null. watch = [{ date, type, avgHr, maxHr }], type as Apple names it. The two
-// share no id, so a session gets a heart rate only when it is the one lifting (or
-// the one other) workout that day in Centerpost AND on the watch. Else it could be
+// Each session from workoutSessions, in the same order, beside the watch's workouts:
+// { logged, worn, match }. watch = [{ date, type, avgHr, maxHr }], newest first, type
+// as Apple names it. logged and worn = how many lifting (or how many other) workouts
+// that day has in Centerpost and on the watch. The two share no id, so they pair up,
+// in order, only when those counts are equal. Else match is null: it could be
 // another workout's.
-function workoutHeart(sessions, watch){
+function workoutWatchMatch(sessions, watch){
   function key(date, lift){ return date + (lift ? '|lift' : '|other'); }
   function group(list, isLift){
     var out = Object.create(null);
@@ -598,9 +600,15 @@ function workoutHeart(sessions, watch){
   var logged = group(sessions, lifted);
   var worn = group(watch || [], function(w){ return /StrengthTraining$/.test(w.type || ''); });
   return sessions.map(function(w){
-    var k = key(w.date, lifted(w)), match = worn[k] || [];
-    if(logged[k].length !== 1 || match.length !== 1 || !match[0].avgHr) return null;
-    return { avg: match[0].avgHr, max: match[0].maxHr || null };
+    var k = key(w.date, lifted(w)), mine = logged[k], theirs = worn[k] || [];
+    return { logged: mine.length, worn: theirs.length,
+             match: mine.length === theirs.length ? theirs[mine.indexOf(w)] : null };
+  });
+}
+// Heart rate for each session, in the same order: { avg, max } or null.
+function workoutHeart(sessions, watch){
+  return workoutWatchMatch(sessions, watch).map(function(m){
+    return m.match && m.match.avgHr ? { avg: m.match.avgHr, max: m.match.maxHr || null } : null;
   });
 }
 
@@ -1090,7 +1098,7 @@ function reconcileLifetimeCounter(inMemory, loadedValue, arrayFloor){
 // there; under Node's CommonJS loader it exposes the pure functions for
 // test/sync-merge.test.mjs.
 if(typeof module!=='undefined' && module.exports){
-  module.exports = { workoutHistoryImportable, workoutHistoryFromLog, mergeWorkoutHistory, sameWorkoutHistory, workoutHistoryCount, workoutSessions, workoutSummary, workoutLiftDays, workoutDayStrip, workoutHeart, workoutCoachWeek, workoutPlanSets, workoutAddedSets, workoutCoach, workoutTrends, workoutLifts, workoutTarget, workoutTargetText, workoutNext, workoutWatchCards, workoutCardio, workoutIntervals, mergeWorkoutLog,_syncItemTime, mergeById, mergeTombstones, _dropTombstoned, mergeProjects, reconcileSync, reconcileLifetimeCounter, mergeDeviceHeartbeats, DEVICE_HEARTBEAT_MAX, SYNC_ACTIVE_ARRAYS, SYNC_UNION_ARRAYS,
+  module.exports = { workoutHistoryImportable, workoutHistoryFromLog, mergeWorkoutHistory, sameWorkoutHistory, workoutHistoryCount, workoutSessions, workoutSummary, workoutLiftDays, workoutDayStrip, workoutHeart, workoutWatchMatch, workoutCoachWeek, workoutPlanSets, workoutAddedSets, workoutCoach, workoutTrends, workoutLifts, workoutTarget, workoutTargetText, workoutNext, workoutWatchCards, workoutCardio, workoutIntervals, mergeWorkoutLog,_syncItemTime, mergeById, mergeTombstones, _dropTombstoned, mergeProjects, reconcileSync, reconcileLifetimeCounter, mergeDeviceHeartbeats, DEVICE_HEARTBEAT_MAX, SYNC_ACTIVE_ARRAYS, SYNC_UNION_ARRAYS,
                      mergeTombstoneFloor, isStaleForFloor, SYNC_VERSION, TOMBSTONE_STALE_MARGIN_MS,
                      pruneAllowed, pruneTombstones, TOMBSTONE_MAX_AGE_MS, DEVICE_IGNORE_STALE_DAYS };
 }

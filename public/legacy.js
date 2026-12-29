@@ -15366,6 +15366,9 @@ function woCardioFinish(id,btn){
     if(!(+numbers.min>0)){toast('Type your minutes first');return;}
     var start=_woCardioStart(id),end=_woStamp(),now=new Date().toISOString();
     var recId='wk_'+id+'_'+(start?Date.parse(start):_woLocalDayKey());
+    // That id is used up when its workout was removed, or edited to another type.
+    var had=state.completedWorkouts.find(function(r){return r&&r.id===recId;});
+    if((state._archiveTombstones||{})[recId]||(had&&had.cardio&&had.cardio.type!==id))recId+='_'+Date.now();
     if(!state.completedWorkouts.some(function(r){return r&&r.id===recId;})){
       var record={
         id:recId,type:'cardio',dayIndex:WO_ACTIVE_DAY,
@@ -15385,6 +15388,55 @@ function woCardioFinish(id,btn){
     save();
   }
   _woCardioRefresh(id,btn);
+}
+// -- Edit and Remove on the Log tab (Personal Wellness) --
+// The Workout screen's form for a session finished today still points at its record.
+// numbers = keep the form in step with an edit. null = let go, so that the form can
+// save a new workout. u goes up by 1, not to now: that would make this the type the
+// Workout screen opens on.
+function _woCardioForm(recId,numbers){
+  Object.keys(WO_CARDIO).forEach(function(id){
+    var e=(state.workoutLog||{})[id];
+    if(!e||e.rec!==recId)return;
+    if(!numbers){e.rec='';e.end='';}
+    else if(_woCardioDone(id))WO_CARDIO[id].fields.forEach(function(f){e[f[0]]=numbers[f[0]]||'';});
+    else return;
+    e.u=(e.u||0)+1;
+  });
+}
+function _woCardioSaved(){
+  _woHistoryCapture();
+  save();
+  _woHistoryTouch();
+  if(typeof renderFitness==='function')renderFitness();
+}
+// Removes one finished cardio workout for good, on every device. The id goes in
+// _archiveTombstones, which the merge and the history both filter by.
+function woCardioRemove(recId){
+  _archiveTombstone(recId);
+  state.completedWorkouts=state.completedWorkouts.filter(function(r){return !r||r.id!==recId;});
+  _woCardioForm(recId,null);
+  _woCardioSaved();
+  toast('Cardio session removed');
+}
+// Changes the type and numbers of one finished cardio workout. The day, times and
+// id stay. Only the history still has the older ones.
+function woCardioEdit(recId,type,values){
+  var is=function(r){return r&&r.id===recId;};
+  var old=state.completedWorkouts.find(is)||_woHist.workouts.find(is);
+  if(!old||!WO_CARDIO[type]||!(+values.min>0))return;
+  var numbers={type:type};
+  WO_CARDIO[type].fields.forEach(function(f){var v=values[f[0]];if(v!==undefined&&v!=='')numbers[f[0]]=String(v);});
+  var rec=Object.assign({},old,{cardio:numbers,workoutName:'Cardio: '+WO_CARDIO[type].name,
+    // Later than the old copy even if another device's clock runs ahead.
+    updatedAt:new Date(Math.max(Date.now(),(Date.parse(old.updatedAt||'')||0)+1)).toISOString()});
+  var swap=function(r){return is(r)?rec:r;};
+  state.completedWorkouts=state.completedWorkouts.map(swap);
+  _woHist.workouts=_woHist.workouts.map(swap);
+  _woHistoryMirror();   // an older one is only here, so the capture sees no change
+  _woCardioForm(recId,old.cardio&&old.cardio.type===type?numbers:null);
+  _woCardioSaved();
+  toast('✓ Cardio session updated');
 }
 function _renderCardio(){
   var cur=_woCardioLast();
@@ -15758,7 +15810,7 @@ function _woHistoryCapture(){
     _woHistStashed=false;
   }
   var now={items:workoutHistoryFromLog(state.workoutLog),workouts:(state.completedWorkouts||[]).filter(function(x){return x&&x.id;})};
-  var merged=mergeWorkoutHistory(now,_woHist,true);
+  var merged=mergeWorkoutHistory(now,_woHist,true,state._archiveTombstones);
   if(!sameWorkoutHistory(merged,_woHist)){
     _woHist.items=merged.items;_woHist.workouts=merged.workouts;
     _woHistoryMirror();
@@ -15845,7 +15897,7 @@ async function _syncWorkoutHistory(){
       asRead=snap.exists?snap.data():null;
       if(asRead&&!Array.isArray(asRead.items))throw new Error('unexpected workoutHistory shape');
       var cloud=asRead||{items:[],workouts:[]};
-      var out=mergeWorkoutHistory(_woHist,cloud,true);
+      var out=mergeWorkoutHistory(_woHist,cloud,true,state._archiveTombstones);
       if(sameWorkoutHistory(out,cloud))return out;
       // JSON round trip: Firestore rejects a doc containing undefined.
       var clean=JSON.parse(JSON.stringify(out));
@@ -15855,7 +15907,7 @@ async function _syncWorkoutHistory(){
     if(_accountDeleted||_woHist.uid!==uid||_woHistUid()!==uid)return false;   // account changed meanwhile
     if(!_woHistStashed){_stashLastGood('workoutHistory',asRead);_woHistStashed=true;}
     // Merge again, not assign: a set may have been logged during the write.
-    var next=mergeWorkoutHistory(_woHist,merged,true);
+    var next=mergeWorkoutHistory(_woHist,merged,true,state._archiveTombstones);
     _woHist.items=next.items;_woHist.workouts=next.workouts;
     _woHistoryMirror();
     if(typeof renderFitness==='function')renderFitness();
