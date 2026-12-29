@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { connectWatch, useWatchData } from '../watchData';
 
 // The full Personal Wellness page, opened by the arrow on the small panel
@@ -61,7 +61,7 @@ function readPlan(today, sessions) {
   const first = now.type === 'rest' ? 'Rest day.' : now.name + (done ? ' done.' : ' today.');
   const open = now.type !== 'rest' && !done ? { index, text: "See today's workout" }
     : then.type !== 'rest' ? { index: next, text: "See tomorrow's workout" } : null;
-  return { headline: first + ' ' + then.name + ' tomorrow.', open };
+  return { headline: first + ' ' + then.name + ' tomorrow.', open, done };
 }
 
 function openWorkout(index) {
@@ -151,7 +151,7 @@ function weightTile(data, today) {
   return { value: data.weight.lb + ' lb', note: when(data.weight.date, today) };
 }
 
-function Food({ data }) {
+function Food({ data, target }) {
   if (!data || data.failed.includes('food')) return <div className="fd-tile-value is-na">{NA}</div>;
   const f = data.food;
   if (!f || f.calories === null) {
@@ -163,10 +163,20 @@ function Food({ data }) {
     );
   }
   const grams = [['Protein', f.protein], ['carbs', f.carbs], ['fat', f.fat]].filter(g => g[1] !== null);
+  const st = rate('protein', f.protein, target);
   return (
     <>
       <div className="fd-tile-value">{count(f.calories)} calories</div>
-      <p className="fd-note fd-food-note">{grams.map(g => g[0] + ' ' + g[1] + ' g').join(', ')}</p>
+      <p className="fd-note fd-food-note">
+        {grams.map(([name, g], i) => (
+          <Fragment key={name}>
+            {i > 0 && ', '}
+            {name === 'Protein' && st
+              ? <span className={'status-label status-' + st}>{name} {g} g<StatusIcon st={st} /></span>
+              : name + ' ' + g + ' g'}
+          </Fragment>
+        ))}
+      </p>
     </>
   );
 }
@@ -228,14 +238,37 @@ function WatchNote({ watch }) {
   );
 }
 
-function Tile({ name, value = NA, note }) {
+function Tile({ name, value = NA, note, status }) {
   return (
-    <div className="fd-card fd-tile">
-      <h3 className="fd-tile-name">{name}</h3>
+    <div className={'fd-card fd-tile' + outline(status)}>
+      <h3 className="color-bar fd-tile-name">{name}<StatusIcon st={status} /></h3>
       <div className={'fd-tile-value' + (value === NA ? ' is-na' : '')}>{value}</div>
       {note && <div className="fd-note">{note}</div>}
     </div>
   );
+}
+
+// One field's readings from the watch on every day but `date`.
+const readingsBut = (days, field, date) => days.filter(d => d.date !== date).map(d => d[field]);
+
+// The status of each Today box. A box with nothing to rate gets ''.
+function todayStatus(days, today, workouts, energy) {
+  const now = (days && days.find(d => d.date === today)) || {};
+  // The newest reading, against every other day's.
+  const usual = (field, lowerIsBetter) => {
+    const last = days && days.filter(d => d[field] !== null).pop();
+    return last ? rate('usual', last[field], readingsBut(days, field, last.date), lowerIsBetter) : '';
+  };
+  const due = (window.WO_DAYS || []).slice(0, dayIndex(today)).filter(d => d.type === 'lift').length;
+  return {
+    sleep: rate('sleep', now.sleepMin),
+    hrv: usual('hrv', false),
+    restingHr: usual('restingHr', true),
+    energy: rate('energy', energy),
+    steps: rate('steps', now.steps),
+    active: days ? rate('active', now.activeKcal, readingsBut(days, 'activeKcal', today)) : '',
+    week: workouts ? rate('week', workouts.days.week, due) : '',
+  };
 }
 
 function TodayTab({ watch }) {
@@ -248,6 +281,8 @@ function TodayTab({ watch }) {
   const energy = checkin && ENERGY[checkin.energy];
   const days = watch.data && watch.data.days;
   const heart = readHeart(sessions, watch);
+  const st = todayStatus(days, today, workouts, checkin && checkin.energy);
+  const cards = watch.data && typeof window.workoutWatchCards === 'function' ? window.workoutWatchCards(watch.data, today) : {};
 
   return (
     <>
@@ -258,8 +293,10 @@ function TodayTab({ watch }) {
       </div>
       {watch.connect && <ConnectCard />}
       {plan && (
-        <div className="fd-card fd-hero">
-          <div className="fd-headline">{plan.headline}</div>
+        <div className={'fd-card fd-hero' + outline(plan.done ? 'good' : '')}>
+          <Verdict st={plan.done ? 'good' : ''}>
+            <div className="fd-headline">{plan.headline}</div>
+          </Verdict>
           {plan.open && (
             <button type="button" className="btn btn-accent fd-hero-btn" onClick={() => openWorkout(plan.open.index)}>
               {plan.open.text}
@@ -268,13 +305,14 @@ function TodayTab({ watch }) {
         </div>
       )}
       <div className="fd-tiles">
-        <Tile name="Sleep" {...todayTile(days, 'sleepMin', hours, today, 'Last night')} />
-        <Tile name="HRV" {...latestTile(days, 'hrv', 'ms', today)} />
-        <Tile name="Resting heart rate" {...latestTile(days, 'restingHr', 'bpm', today)} />
-        <Tile name="Energy check-in" value={energy || 'Not logged today'} />
-        <Tile name="Steps" {...todayTile(days, 'steps', count, today, 'So far today')} />
-        <Tile name="Active calories" {...todayTile(days, 'activeKcal', count, today, 'So far today')} />
+        <Tile name="Sleep" status={st.sleep} {...todayTile(days, 'sleepMin', hours, today, 'Last night')} />
+        <Tile name="HRV" status={st.hrv} {...latestTile(days, 'hrv', 'ms', today)} />
+        <Tile name="Resting heart rate" status={st.restingHr} {...latestTile(days, 'restingHr', 'bpm', today)} />
+        <Tile name="Energy check-in" status={st.energy} value={energy || 'Not logged today'} />
+        <Tile name="Steps" status={st.steps} {...todayTile(days, 'steps', count, today, 'So far today')} />
+        <Tile name="Active calories" status={st.active} {...todayTile(days, 'activeKcal', count, today, 'So far today')} />
         <Tile
+          status={st.week}
           name="Lifting workouts this week"
           value={workouts ? workouts.days.week + ' of ' + LIFT_DAYS : NA}
           note={workouts && 'Last week: ' + workouts.days.last + ' of ' + LIFT_DAYS}
@@ -284,7 +322,7 @@ function TodayTab({ watch }) {
       <div className="fd-pair">
         <section className="fd-card">
           <h3 className="fd-card-title">Food today</h3>
-          <Food data={watch.data} />
+          <Food data={watch.data} target={cards.protein && cards.protein.grams} />
         </section>
         <section className="fd-card">
           <h3 className="fd-card-title">Last three workouts</h3>
@@ -605,11 +643,12 @@ function LiftsHeadline({ lifts }) {
 
 const DAY_COUNT = 10;
 const DAY_KIND = { lift: 'Lift', cardio: 'Cardio', recovery: 'Recovery' };
-// Watch rows: name, unit, field, and how a value reads in its bar.
+// Watch rows: name, unit, field, how a value reads in its box, and its status
+// (the same rules as the Today boxes).
 const WATCH_LANES = [
-  ['Steps', 'Thousands', 'steps', v => (v / 1000).toFixed(1)],
-  ['Resting heart rate', 'Beats a minute', 'restingHr', String],
-  ['HRV', 'Milliseconds', 'hrv', String],
+  ['Steps', 'Thousands', 'steps', v => (v / 1000).toFixed(1), v => rate('steps', v)],
+  ['Resting heart rate', 'Beats a minute', 'restingHr', String, (v, others) => rate('usual', v, others, true)],
+  ['HRV', 'Milliseconds', 'hrv', String, (v, others) => rate('usual', v, others, false)],
 ];
 
 // The last ten days. history is null until this account's workouts are loaded.
@@ -638,7 +677,7 @@ function DayStrip({ today, watch }) {
               <th scope="row">Workout</th>
               {days.map(d => <td key={d.date} className={d.type ? 'is-on ' + dayClass(d.type) : undefined}>{DAY_KIND[d.type]}</td>)}
             </tr>
-            {WATCH_LANES.map(([name, unit, field, text]) => {
+            {WATCH_LANES.map(([name, unit, field, text, status]) => {
               if (!byDate) {
                 return (
                   <tr key={name}>
@@ -652,12 +691,18 @@ function DayStrip({ today, watch }) {
               return (
                 <tr key={name} className="fd-lane">
                   <th scope="row">{name}<div className="fd-note">{unit}</div></th>
-                  {values.map((v, i) => (
-                    <td key={days[i].date}>
-                      {v === null ? <div className="fd-lane-none">None</div>
-                        : <div className="fd-lane-bar" style={{ height: Math.max(24, Math.round((v / top) * 70)) }}>{text(v)}</div>}
-                    </td>
-                  ))}
+                  {values.map((v, i) => {
+                    const st = v === null ? '' : status(v, readingsBut(watch.data.days, field, days[i].date));
+                    return (
+                      <td key={days[i].date}>
+                        {v === null ? <div className="fd-lane-none">None</div> : (
+                          <div className={'fd-lane-bar' + outline(st)} style={{ height: Math.max(28, Math.round((v / top) * 70)) }}>
+                            {text(v)}<StatusIcon st={st} />
+                          </div>
+                        )}
+                      </td>
+                    );
+                  })}
                 </tr>
               );
             })}
@@ -766,9 +811,12 @@ function NextCard({ card, sets, onToggle }) {
   const name = window.WO_EXERCISES[ex].name;
   const title = name + ': ' + (step ? window.workoutTargetText(step, lift.help, lift.eq, sets) : setCount(n));
   const research = RESEARCH[!step ? 'sets' : step.do === 'lighter' ? 'lighter' : 'heavier'];
+  // How pressing: an easier weight needs help, a harder one is good news, and
+  // extra sets are rated on how far the muscle is from its target.
+  const st = !step ? rate('sets', from, SET_TARGET) : step.do === 'lighter' ? 'help' : 'good';
   return (
     <li className={'fd-card fd-next' + (on ? ' has-adds' : '')}>
-      <div className="fd-next-top fd-note"><span>{cardKind(card)}</span><span>{daysText(dates)}</span></div>
+      <NextTop st={st} kind={cardKind(card)} when={daysText(dates)} />
       <h4 className="fd-next-title">{title}</h4>
       <CardText
         data={step
@@ -787,6 +835,15 @@ function NextCard({ card, sets, onToggle }) {
         {on ? '✓ Accepted' : 'Accept'}
       </button>
     </li>
+  );
+}
+
+// The top bar of a suggestion card.
+function NextTop({ st, kind, when }) {
+  return (
+    <div className={'color-bar fd-next-bar' + (st ? ' status-' + st : '')}>
+      <StatusIcon st={st} /><span>{kind}</span><span>{when}</span>
+    </div>
   );
 }
 
@@ -840,10 +897,14 @@ function WatchCards({ watch, today }) {
   const data = watch.data;
   // An older cached sync-merge.js can lack workoutWatchCards.
   const c = data && typeof window.workoutWatchCards === 'function' ? window.workoutWatchCards(data, today) : {};
+  // The HRV card is colored by its own two readings, so it never disagrees with its text.
+  const h = c.hrv;
   const cards = [
-    ['Protein', 'Every day', proteinCard(c.protein, data), RESEARCH.protein],
-    ['Sleep', 'Every night', sleepCard(c.sleep), RESEARCH.sleep],
-    ['HRV', 'Lifting days', hrvCard(c.hrv), RESEARCH.hrv],
+    ['Protein', 'Every day', proteinCard(c.protein, data), RESEARCH.protein,
+      rate('protein', data && data.food && data.food.protein, c.protein && c.protein.grams)],
+    ['Sleep', 'Every night', sleepCard(c.sleep), RESEARCH.sleep, rate('sleep', c.sleep && c.sleep.avg)],
+    ['HRV', 'Lifting days', hrvCard(h), RESEARCH.hrv,
+      h && h.avg !== null && h.last ? ['good', 'keep', 'help'][h.last.filter(r => r.low).length] : ''],
   ];
   return (
     <div>
@@ -851,9 +912,9 @@ function WatchCards({ watch, today }) {
       <p className="fd-note fd-sets-note">For your information. Nothing here changes your workouts.</p>
       {watch.connect && <ConnectCard />}
       <ul className="fd-nexts">
-        {cards.map(([kind, when, { title, data: text, quiet }, research]) => (
-          <li key={kind} className="fd-card fd-next">
-            <div className="fd-next-top fd-note"><span>{kind}</span><span>{when}</span></div>
+        {cards.map(([kind, when, { title, data: text, quiet }, research, st]) => (
+          <li key={kind} className={'fd-card fd-next' + (st ? '' : ' fd-rated is-unrated')}>
+            <NextTop st={st} kind={kind} when={when} />
             <h4 className={'fd-next-title' + (title === NA ? ' is-na' : '')}>{title}</h4>
             {text !== NA && <CardText data={text} research={!quiet && research} />}
           </li>
