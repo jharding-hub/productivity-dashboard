@@ -79,6 +79,9 @@ function sessionName(w) {
 // watch.data is undefined until they load, and always for accounts with no link:
 // then everything shows "n/a". A part that failed is null and named in `failed`.
 const DATE = { month: 'short', day: 'numeric' };
+
+// Copper, blue and gray say the type of day (see app.css). A walk is cardio.
+const dayClass = type => 'day-' + (type === 'lift' ? 'lift' : type === 'rest' ? 'rest' : 'cardio');
 const hours = min => Math.floor(min / 60) + 'h ' + (min % 60) + 'm';
 const count = n => n.toLocaleString();
 
@@ -256,7 +259,7 @@ function TodayTab({ watch }) {
             <ul className="fd-list">
               {sessions.slice(0, 3).map((w, i) => (
                 <li key={w.date + w.type + i}>
-                  <span>{dayLabel(w.date)}, {sessionName(w)}</span>
+                  <span><span className={'fd-square ' + dayClass(w.type)} aria-hidden="true" />{dayLabel(w.date)}, {sessionName(w)}</span>
                   <span className="fd-note">{w.min ? w.min + ' min' : 'No length'}, average heart rate {heart[i] ? heart[i].avg : NA}</span>
                 </li>
               ))}
@@ -413,7 +416,7 @@ function WeekTab({ refresh }) {
       <ul className="fd-week">
         {days.map(d => (
           <li key={d.date} className={'fd-card fd-day' + (tags.some(t => t.date === d.date) ? ' has-adds' : '')}>
-            <span className="fd-note">{dayLabel(d.date, { weekday: 'short' })} {dayLabel(d.date, { day: 'numeric' })}</span>
+            <span className={'color-bar fd-day-bar ' + dayClass(d.type)}>{dayLabel(d.date, { weekday: 'short' })} {dayLabel(d.date, { day: 'numeric' })}</span>
             <span className="fd-day-plan">{d.name}</span>
             {tags.filter(t => t.date === d.date).map(t => (
               <span key={t.ex} className="fd-day-tag">{exName(t.ex)}, {setCount(t.n)}</span>
@@ -589,7 +592,7 @@ function DayStrip({ today, watch }) {
           <tbody>
             <tr>
               <th scope="row">Workout</th>
-              {days.map(d => <td key={d.date} className={d.type ? 'is-on' : undefined}>{DAY_KIND[d.type]}</td>)}
+              {days.map(d => <td key={d.date} className={d.type ? 'is-on ' + dayClass(d.type) : undefined}>{DAY_KIND[d.type]}</td>)}
             </tr>
             {WATCH_LANES.map(([name, unit, field, text]) => {
               if (!byDate) {
@@ -853,7 +856,7 @@ function NextTab({ refresh, watch }) {
             const mine = tags.filter(t => t.date === d.date);
             return (
               <li key={d.date} className={'fd-card fd-day' + (mine.length ? ' has-adds' : '')}>
-                <span className="fd-note">{dayLabel(d.date, { weekday: 'short' })} {dayLabel(d.date, { day: 'numeric' })}{d.date === today && ', today'}</span>
+                <span className={'color-bar fd-day-bar ' + dayClass(d.type)}>{dayLabel(d.date, { weekday: 'short' })} {dayLabel(d.date, { day: 'numeric' })}{d.date === today && ', today'}</span>
                 <span className="fd-day-plan">{d.name}</span>
                 {mine.map(t => <span key={t.ex + (t.n ? '+' : '')} className="fd-day-tag">{tagText(t)}</span>)}
               </li>
