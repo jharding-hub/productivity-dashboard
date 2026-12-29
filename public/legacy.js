@@ -15233,7 +15233,7 @@ function renderWorkout(){
   var html='';
   if(dayType==='lift') html+=_renderLiftDay();
   else if(dayType==='walk') html+=_renderWalkDay();
-  else html='<div class="wo-walk-card"><div class="wo-walk-icon">&#128564;</div><div class="wo-walk-title">Rest Day</div><div class="wo-walk-desc">Recovery is where the adaptation happens.<br>Sleep well, stay hydrated, eat protein.</div></div>';
+  else html='<div class="wo-walk-card"><div class="wo-walk-icon">&#128564;</div><div class="wo-walk-title color-bar day-rest">Rest Day</div><div class="wo-walk-desc">Recovery is where the adaptation happens.<br>Sleep well, stay hydrated, eat protein.</div></div>';
   document.getElementById('woContent').innerHTML=html;
 }
 
@@ -15377,7 +15377,7 @@ function woCardioFinish(id,btn){
 }
 function _renderCardio(){
   var cur=_woCardioLast();
-  return '<div class="wo-activity-detail">'
+  return '<div class="wo-activity-detail wo-cardio-card">'
     +'<label class="wo-cardio-row"><span>Cardio type</span>'
     +'<select class="wo-ex-select" onchange="woCardioChanged(this)">'
     +Object.keys(WO_CARDIO).map(function(id){return '<option value="'+id+'"'+(id===cur?' selected':'')+'>'+WO_CARDIO[id].name+'</option>';}).join('')
@@ -15393,7 +15393,7 @@ function _renderWalkDay(){
   var activeActivity='cardio';
   var activities=WO_RECOVERY_ACTIVITIES;
 
-  var html='<div class="wo-recovery-header">&#127807; '+dayName+' -- Active Recovery</div>'
+  var html='<div class="wo-recovery-header color-bar day-cardio">&#127807; '+dayName+' -- Active Recovery</div>'
     +'<div class="wo-activity-tabs">';
   ['cardio','hike','yoga','mobility15'].forEach(function(key){
     var a=activities[key];
@@ -15482,7 +15482,7 @@ function _renderLiftDay(){
       +'</div></div></div>';
   }
   
-  html+='<div class="wo-day-rationale"><strong>Day '+prog.day+': '+prog.name+'</strong><br>'+prog.rationale+'</div>';
+  html+='<div class="wo-day-rationale"><div class="color-bar day-lift wo-day-head">Day '+prog.day+': '+prog.name+'</div>'+prog.rationale+'</div>';
   if(prog.progressionRule){
     html+='<div class="wo-progression-rule">&#128200; '+prog.progressionRule+'</div>';
   }
@@ -15588,6 +15588,41 @@ function _renderInclineWarmup(dayLetter){
     +'</div></div>';
 }
 
+// -- Status color -----------------------------------------------------------
+// The rule is in public/workout-status.js. Key = its answer: [label, icon path].
+var WO_STATUS={
+  good:['Good','M12 19V5M6 11l6-6 6 6'],
+  keep:['Maintaining','M5 9h14M5 15h14'],
+  help:['Needs help','M12 4v10M12 19.5v.5']
+};
+function _woStatusIcon(st){
+  return '<svg class="status-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="'+WO_STATUS[st][0]+'"><path d="'+WO_STATUS[st][1]+'"/></svg>';
+}
+// sets = the sets to rate, range = the slot's text ('3×6–10'). '' = no rating.
+function _woRate(exId,sets,range){
+  if(typeof workoutStatus!=='function')return '';   // older cached page
+  return workoutStatus(sets,range,!!(WO_EXERCISES[exId]||{}).timed);
+}
+// The name bar of an exercise, rated on its last logged session.
+function _woNameBar(exId,range){
+  var st=_woRate(exId,((state.workoutLog||{})[exId]||{}).prev,range);
+  return {cls:'color-bar wo-name-bar '+(st?'status-'+st:'is-unrated'),
+    html:'<span class="wo-name-text" aria-hidden="true">'+WO_EXERCISES[exId].name+'</span>'
+      +'<svg class="wo-name-caret" viewBox="0 0 10 7" aria-hidden="true"><path d="M0 0l5 7 5-7z" fill="currentColor"/></svg>'
+      +(st?_woStatusIcon(st):'')};
+}
+// Recolors one done set while its reps are being typed. A redraw would drop focus.
+function _woPaintSet(input,exId,idx,set){
+  var row=input&&input.closest('.wo-log-row'),btn=row&&row.querySelector('.wo-set-done');
+  if(!btn||!set.t)return;
+  var st=_woRate(exId,[set],row.closest('.wo-log-block').dataset.range);
+  row.dataset.status=st||'none';
+  btn.setAttribute('aria-label','Set '+(idx+1)+' done'+(st?', '+WO_STATUS[st][0]:''));
+  var icon=btn.querySelector('.status-icon');
+  if(icon)icon.remove();
+  if(st)btn.insertAdjacentHTML('beforeend',_woStatusIcon(st));
+}
+
 function _renderExercise(ex,slotId){
   var exData=WO_EXERCISES[ex.id];
   var equip=_woEquip(ex.id,ex.id,ex.eq);
@@ -15602,16 +15637,20 @@ function _renderExercise(ex,slotId){
       .map(function(id){return '<option value="'+id+'">'+WO_EXERCISES[id].name+'</option>';}).join('');
     return group?'<optgroup label="'+label+'">'+group+'</optgroup>':'';
   }).join('');
+  // Drawn first: it moves an older session into "last time", which the bar rates.
+  var log=_renderLogBlock(ex.id,_woRepTop(ex.sets),rows,plan,first,added,ex.sets);
+  var bar=_woNameBar(ex.id,ex.sets);
   return '<div class="wo-exercise">'
     +'<div class="wo-ex-top">'
-    +'<select class="wo-ex-select" data-primary="'+ex.id+'" data-eq="'+(ex.eq||'')+'" onchange="woExChanged(this)">'+opts+'</select>'
+    +'<div class="'+bar.cls+'"><span class="wo-name-face">'+bar.html+'</span>'
+    +'<select class="wo-ex-select wo-name-select" aria-label="Exercise" data-primary="'+ex.id+'" data-eq="'+(ex.eq||'')+'" onchange="woExChanged(this)">'+opts+'</select></div>'
     +'<button class="btn btn-sm wo-quicksub" onclick="woQuickSub(this)" title="Random alternative -- for crowded gym or variety" style="font-size:11px;padding:3px 8px;flex-shrink:0;">&#127922;</button>'
     +'<button class="btn btn-sm" onclick="showExerciseInfo(this.closest(\'.wo-exercise\').querySelector(\'.wo-ex-select\').value)" style="font-size:11px;padding:3px 9px;flex-shrink:0;">&#9432; How-to</button>'
     +'</div>'
     +'<div class="wo-ex-note"><strong class="wo-ex-equip">'+equip+'</strong> &bull; '+ex.sets
     +(added?' <span class="wo-added-tag">+ '+added+' added set'+(added===1?'':'s')+'</span>':'')+' &bull; '+ex.note+'</div>'
     +_renderTarget(ex,equip)
-    +'<div class="wo-log-block" data-top="'+_woRepTop(ex.sets)+'" data-rows="'+rows+'" data-plan="'+plan+'" data-first="'+first+'" data-added="'+added+'">'+_renderLogBlock(ex.id,_woRepTop(ex.sets),rows,plan,first,added)+'</div>'
+    +'<div class="wo-log-block" data-top="'+_woRepTop(ex.sets)+'" data-range="'+ex.sets+'" data-rows="'+rows+'" data-plan="'+plan+'" data-first="'+first+'" data-added="'+added+'">'+log+'</div>'
     +'</div>';
 }
 
@@ -15879,7 +15918,7 @@ function _woRows(sets){
 }
 // plan = rows without sets added from Week coach. Same as rows when left out.
 // first, added = where the added sets start (0 is Set 1) and how many get the tag.
-function _renderLogBlock(exId,top,rows,plan,first,added){
+function _renderLogBlock(exId,top,rows,plan,first,added,range){
   first=+first||0;added=+added||0;
   rows=Math.max(3,+rows||0);
   plan=+plan||rows;
@@ -15908,16 +15947,18 @@ function _renderLogBlock(exId,top,rows,plan,first,added){
   }
   for(var i=0;i<shown;i++){
     var c=e.cur[i]||{w:'',r:''},pl=prev[i]||{};
-    html+='<div class="wo-log-row">'
+    // Only a done set gets a color, from that one set.
+    var st=c.t&&typeof _woRate==='function'?_woRate(exId,[c],range):'';
+    html+='<div class="wo-log-row"'+(c.t?' data-status="'+(st||'none')+'"':'')+'>'
       +'<span class="wo-log-label">Set '+(i+1)+'</span>'
       +'<input class="wo-log-input" type="number" inputmode="decimal" placeholder="'+esc(pl.w||(help?'help':'lbs'))+'" value="'+esc(c.w||'')+'" oninput="woLogSet(\''+exId+'\','+i+',\'w\',this.value)" title="'+(help?'lb of help':'Weight')+', set '+(i+1)+'">'
       +(help?'<span class="wo-log-label">lb of help</span>':'')
       +'<span class="wo-log-label">×</span>'
-      +'<input class="wo-log-input" type="number" inputmode="numeric" placeholder="'+esc(pl.r||(timed?'sec':'reps'))+'" value="'+esc(c.r||'')+'" oninput="woLogSet(\''+exId+'\','+i+',\'r\',this.value)" title="'+(timed?'Seconds':'Reps')+', set '+(i+1)+'">'
+      +'<input class="wo-log-input" type="number" inputmode="numeric" placeholder="'+esc(pl.r||(timed?'sec':'reps'))+'" value="'+esc(c.r||'')+'" oninput="woLogSet(\''+exId+'\','+i+',\'r\',this.value,this)" title="'+(timed?'Seconds':'Reps')+', set '+(i+1)+'">'
       +(timed?'<span class="wo-log-label">sec</span>':'')
       +(i>=first&&i<first+added?'<span class="wo-added-tag">Added</span>':'')
-      +'<button type="button" class="wo-set-done'+(c.t?' is-done':'')+'" aria-pressed="'+(c.t?'true':'false')+'" aria-label="Set '+(i+1)+' done" onclick="woSetDone(\''+exId+'\','+i+',this)" title="'+(c.t?'Tap to clear the time':'Save the time you finished this set')+'">'
-      +(c.t?'✓ '+esc(new Date(c.t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})):'Done')+'</button>'
+      +'<button type="button" class="wo-set-done'+(c.t?' is-done':'')+'" aria-pressed="'+(c.t?'true':'false')+'" aria-label="Set '+(i+1)+' done'+(st?', '+WO_STATUS[st][0]:'')+'" onclick="woSetDone(\''+exId+'\','+i+',this)" title="'+(c.t?'Tap to clear the time':'Save the time you finished this set')+'">'
+      +(c.t?'✓ '+esc(new Date(c.t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})):'Done')+(st?_woStatusIcon(st):'')+'</button>'
       +'</div>';
   }
   return html;
@@ -15933,15 +15974,16 @@ function woSetDone(exId,idx,btn){
   save();
   _woHistoryTouch();
   var block=btn&&btn.closest('.wo-log-block');
-  if(block)block.innerHTML=_renderLogBlock(exId,block.dataset.top,block.dataset.rows,block.dataset.plan,block.dataset.first,block.dataset.added);
+  if(block)block.innerHTML=_renderLogBlock(exId,block.dataset.top,block.dataset.rows,block.dataset.plan,block.dataset.first,block.dataset.added,block.dataset.range);
 }
-function woLogSet(exId,idx,field,val){
+function woLogSet(exId,idx,field,val,input){
   var e=_woEntry(exId,idx+1);
   e.cur[idx][field]=val;
   e.cur[idx].u=Date.now(); // decides which device's copy wins, see mergeWorkoutLog
   e.curDate=_woLocalDayKey();
   save();
   _woHistoryTouch();
+  if(input)_woPaintSet(input,exId,idx,e.cur[idx]);
 }
 function woCopyLast(exId,btn){
   var block=btn&&btn.closest('.wo-log-block');
@@ -15960,7 +16002,7 @@ function woCopyLast(exId,btn){
   e.curDate=_woLocalDayKey();
   save();
   _woHistoryTouch();
-  if(block)block.innerHTML=_renderLogBlock(exId,block.dataset.top,block.dataset.rows,block.dataset.plan,block.dataset.first,block.dataset.added);
+  if(block)block.innerHTML=_renderLogBlock(exId,block.dataset.top,block.dataset.rows,block.dataset.plan,block.dataset.first,block.dataset.added,block.dataset.range);
   toast('Filled from last time -- now beat it');
 }
 
@@ -15968,7 +16010,13 @@ function woExChanged(sel){
   var exId=sel.value;
   var container=sel.closest('.wo-exercise');
   var block=container&&container.querySelector('.wo-log-block');
-  if(block)block.innerHTML=_renderLogBlock(exId,block.dataset.top,block.dataset.rows,block.dataset.plan,block.dataset.first,block.dataset.added);
+  if(block)block.innerHTML=_renderLogBlock(exId,block.dataset.top,block.dataset.rows,block.dataset.plan,block.dataset.first,block.dataset.added,block.dataset.range);
+  var face=container&&container.querySelector('.wo-name-face');
+  if(face){
+    var bar=_woNameBar(exId,block.dataset.range);
+    face.parentNode.className=bar.cls;
+    face.innerHTML=bar.html;
+  }
   var tag=container&&container.querySelector('.wo-ex-equip');
   if(tag)tag.textContent=_woEquip(exId,sel.dataset.primary,sel.dataset.eq);
   // The accepted weight is for the planned exercise, not the one swapped in.

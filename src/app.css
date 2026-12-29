@@ -3284,6 +3284,13 @@ body:has(#loginGate:not(.hidden)) :is(#statusBar,#mobileTabBar,#axis-assistant-r
 .wo-quicksub:hover{background:var(--surface-hover);border-color:var(--border-focus);color:var(--text);}
 .wo-ex-select{flex:1;font-family:inherit;font-size:calc(13px * var(--type-scale,1));font-weight:700;color:var(--text);background-color:transparent;border:none;border-bottom:2px solid var(--border-focus);padding:2px 0;cursor:pointer;outline:none;-webkit-appearance:none;appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--text-dim) 50%),linear-gradient(135deg,var(--text-dim) 50%,transparent 50%);background-repeat:no-repeat;background-size:5px 5px;background-position:right 7px center,right 2px center;padding-right:16px;}
 .wo-ex-select option,.wo-ex-select optgroup{color:var(--text);background:var(--surface-raised);font-weight:500;}
+.wo-name-bar{position:relative;flex:1;min-width:0;min-height:44px;font-size:calc(13px * var(--type-scale,1));font-weight:700;line-height:1.3;}
+.wo-name-bar:focus-within{outline:2px solid var(--text);outline-offset:2px;}
+.wo-name-face{display:flex;flex:1;min-width:0;align-items:center;gap:6px;}
+.wo-name-text{min-width:0;overflow-wrap:anywhere;}
+.wo-name-caret{width:9px;height:7px;flex-shrink:0;}
+/* The list itself is invisible and covers the bar, so a long name can wrap. */
+.wo-ex-select.wo-name-select{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px;}
 .wo-ex-note{font-size:calc(10px * var(--type-scale,1));color:var(--text-dim);margin-bottom:6px;}
 .fit-open-btn{width:100%;min-height:44px;margin:8px 0 12px;}
 /* A desktop panel has a fixed height and hides what does not fit, so scroll here. */
@@ -3403,14 +3410,22 @@ body:has(#loginGate:not(.hidden)) :is(#statusBar,#mobileTabBar,#axis-assistant-r
 .wo-log-input:focus{border-color:var(--text);outline:none;box-shadow:0 0 0 2px var(--border);}
 .wo-log-input::placeholder{color:var(--text-dim);font-weight:400;}
 .wo-log-label{font-size:calc(10px * var(--type-scale,1));color:var(--text-dim);font-weight:600;text-transform:uppercase;letter-spacing:0.4px;}
-.wo-set-done{margin-left:auto;min-height:30px;padding:4px 10px;font:inherit;font-size:calc(12px * var(--type-scale,1));font-weight:700;white-space:nowrap;color:var(--accent);background:transparent;border:1.5px solid var(--accent);border-radius:var(--radius-sm);cursor:pointer;}
+.wo-set-done{margin-left:auto;min-height:30px;padding:4px 10px;font:inherit;font-size:calc(12px * var(--type-scale,1));font-weight:700;white-space:nowrap;color:var(--wo-accent);background:transparent;border:1.5px solid var(--wo-accent);border-radius:var(--radius-sm);cursor:pointer;}
 .wo-added-tag{display:inline-block;padding:2px 8px;font-size:calc(12px * var(--type-scale,1));font-weight:700;line-height:1.4;white-space:nowrap;color:var(--text);background:var(--surface-raised);border:1px solid var(--border-focus);border-radius:999px;}
 .wo-target{margin:6px 0;padding:6px 10px;font-size:calc(14px * var(--type-scale,1));font-weight:700;line-height:1.4;color:var(--text);background:var(--surface-raised);border:1px solid var(--border-focus);border-radius:var(--radius-sm);}
 .wo-set-done.is-done{color:var(--text);background:var(--surface-hover);border-color:var(--border-focus);}
 .wo-log-block{display:flex;flex-direction:column;gap:4px;}
+/* A done set: outlined in its status color with a filled button. With nothing to
+   rate, theme colors and a dashed outline. Outlines take no room in the layout. */
+.wo-log-row[data-status]{outline:2px solid var(--bar);outline-offset:1px;border-radius:var(--radius-sm);}
+.wo-log-row[data-status="none"]{outline:1.5px dashed var(--border-focus);}
+.wo-log-row[data-status="good"]{--bar:var(--status-good);--bar-text:var(--status-good-text);}
+.wo-log-row[data-status="keep"]{--bar:var(--status-keep);--bar-text:var(--status-keep-text);}
+.wo-log-row[data-status="help"]{--bar:var(--status-help);--bar-text:var(--status-help-text);}
+.wo-log-row[data-status] .wo-set-done.is-done{display:inline-flex;align-items:center;gap:6px;background:var(--bar,var(--surface-hover));color:var(--bar-text,var(--text));border-color:var(--bar,var(--border-focus));}
 .wo-log-block .wo-log-label:first-child{min-width:34px;}
 .wo-log-last{font-size:calc(11px * var(--type-scale,1));color:var(--text);background:var(--surface-raised);border-radius:var(--radius-sm);padding:3px 8px;margin-bottom:2px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
-.wo-log-copy{font:inherit;font-size:calc(10px * var(--type-scale,1));font-weight:700;color:var(--accent);background:transparent;border:1px solid var(--accent);border-radius:6px;padding:1px 7px;cursor:pointer;}
+.wo-log-copy{font:inherit;font-size:calc(10px * var(--type-scale,1));font-weight:700;color:var(--wo-accent);background:transparent;border:1px solid var(--wo-accent);border-radius:6px;padding:1px 7px;cursor:pointer;}
 .wo-rest-badge{display:inline-flex;align-items:center;gap:4px;font-size:calc(11px * var(--type-scale,1));color:var(--text-dim);background:var(--surface-raised);border:1px solid var(--border);border-radius:6px;padding:3px 10px;margin:4px 0 2px;}
 .wo-walk-card{background:var(--surface);border:1.5px solid var(--border);border-radius:var(--radius-sm);padding:16px;text-align:center;}
 .wo-walk-title{font-size:calc(15px * var(--type-scale,1));font-weight:700;margin-bottom:4px;}
@@ -3420,8 +3435,12 @@ body:has(#loginGate:not(.hidden)) :is(#statusBar,#mobileTabBar,#axis-assistant-r
 .wo-activity-tabs{display:flex;gap:8px;margin-bottom:14px;}
 .wo-activity-tab{flex:1;padding:10px 6px;border:1.5px solid var(--border);border-radius:var(--radius-sm);background:var(--surface);font-family:inherit;font-size:calc(12px * var(--type-scale,1));font-weight:700;color:var(--text-dim);cursor:pointer;text-align:center;transition:all 0.15s;}
 .wo-activity-tab:hover{border-color:var(--border-focus);color:var(--text);}
-.wo-activity-tab.active{background:var(--accent-glow);border-color:var(--accent);color:var(--accent);}
+.wo-activity-tab.active{background:var(--accent-glow);border-color:var(--wo-accent);color:var(--wo-accent);}
 .wo-activity-detail{background:var(--surface);border:1.5px solid var(--border);border-radius:var(--radius-sm);padding:14px;}
+/* Type of day: copper lifting, blue cardio, gray rest. */
+.wo-day-head{margin-bottom:8px;font-size:calc(13px * var(--type-scale,1));font-weight:700;}
+.wo-recovery-header,.wo-walk-title.color-bar{justify-content:center;}
+.wo-activity-detail.wo-cardio-card{border-color:var(--day-cardio);}
 .wo-activity-icon{font-size:calc(32px * var(--type-scale,1));margin-bottom:8px;text-align:center;}
 .wo-activity-name{font-size:calc(14px * var(--type-scale,1));font-weight:700;color:var(--text);margin-bottom:6px;}
 .wo-activity-desc{font-size:calc(12px * var(--type-scale,1));color:var(--text-dim);line-height:1.65;}
@@ -3435,7 +3454,7 @@ body:has(#loginGate:not(.hidden)) :is(#statusBar,#mobileTabBar,#axis-assistant-r
 .wo-cardio-actions .wo-set-done:disabled{cursor:default;}
 .wo-cardio-actions .wo-set-done:first-child{color:var(--text);border-color:var(--border-focus);}
 .wo-cardio-actions .wo-set-done:first-child.is-done{background:var(--accent-glow);border-color:var(--accent);}
-.wo-cardio-actions .wo-set-done:last-child{color:var(--bg);background:var(--accent);border-color:var(--accent);}
+.wo-cardio-actions .wo-set-done:last-child{color:var(--bg);background:var(--wo-accent);border-color:var(--wo-accent);}
 .wo-cardio-actions .wo-set-done:last-child.is-done{color:var(--text);background:var(--surface-raised);border-color:var(--border-focus);}
 .wo-cardio-row .wo-ex-select{min-width:0;}
 .wo-activity-option::before{content:'•';color:var(--text-dim);font-weight:700;flex-shrink:0;}
@@ -3484,6 +3503,10 @@ body:has(#loginGate:not(.hidden)) :is(#statusBar,#mobileTabBar,#axis-assistant-r
   .wo-program-btn-name{font-size:calc(10px * var(--type-scale,1));}
   .wo-program-btn-icon{font-size:calc(20px * var(--type-scale,1));}
 }
+/* Workout buttons use the theme's accent. Some accents are too pale to read as
+   small text, so off the default theme they are mixed toward the text color. */
+#workoutModal{--wo-accent:var(--accent);}
+body[data-theme]:not([data-theme="dark"]) #workoutModal{--wo-accent:color-mix(in srgb,var(--accent) 55%,var(--text));}
 /* Workout modal body */
 #workoutModal .modal-blur-body{background:var(--bg);padding:16px 20px;}
 /* The mobile tab bar is fixed at z-index above the modal body, so the last
