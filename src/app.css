@@ -2,7 +2,27 @@
    TypeScaleBridge maps the iOS text-size setting onto it (via
    window.__setTypeScale in legacy.js) and every font-size in this file is
    calc(Npx * var(--type-scale,1)). Keep new font-size rules in that form. */
-:root{--type-scale:1;--bg:#1a1917;--surface:#242320;--surface-raised:#2e2d29;--surface-hover:#38362f;--border:#3d3b33;--border-focus:#6b6554;--text:#e8e2d6;--text-dim:#a09882;--text-faint:#6b6554;--accent:#d4a853;--accent-dim:#b08a3a;--accent-glow:rgba(212,168,83,0.15);--red:#c75f5f;--red-dim:rgba(199,95,95,0.15);--green:#6bab73;--green-dim:rgba(107,171,115,0.15);--blue:#5f8fc7;--blue-dim:rgba(95,143,199,0.15);--purple:#9b7ec7;--purple-dim:rgba(155,126,199,0.15);--orange:#c7925f;--orange-dim:rgba(199,146,95,0.15);--teal:#5fafb0;--teal-dim:rgba(95,175,176,0.15);--radius:10px;--radius-sm:6px;}
+:root{--type-scale:1;--bg:#1a1917;--surface:#242320;--surface-raised:#2e2d29;--surface-hover:#38362f;--border:#3d3b33;--border-focus:#6b6554;--text:#e8e2d6;--text-dim:#a09882;--text-faint:#6b6554;--accent:#d4a853;--accent-dim:#b08a3a;--accent-glow:rgba(212,168,83,0.15);--red:#c75f5f;--red-dim:rgba(199,95,95,0.15);--green:#6bab73;--green-dim:rgba(107,171,115,0.15);--blue:#5f8fc7;--blue-dim:rgba(95,143,199,0.15);--purple:#9b7ec7;--purple-dim:rgba(155,126,199,0.15);--orange:#c7925f;--orange-dim:rgba(199,146,95,0.15);--teal:#5fafb0;--teal-dim:rgba(95,175,176,0.15);--radius:10px;--radius-sm:6px;
+/* Status and day-type colors. The same on every theme: never set these inside a
+   body[data-theme] block, and never build them from the theme's own colors.
+   Red, Butter and green only mean status. Copper, blue and gray only mean type of day. */
+--status-good:#1f7d4e;--status-good-text:#ffffff;--status-keep:#f0d878;--status-keep-text:#231b00;--status-help:#c8372f;--status-help-text:#ffffff;
+--day-lift:#96582f;--day-lift-text:#ffffff;--day-cardio:#1a75a8;--day-cardio-text:#ffffff;--day-rest:#59616e;--day-rest-text:#ffffff;}
+
+/* Color bar and small status label. A class below picks the color; with none,
+   the bar uses theme colors. A status never colors text on a theme background:
+   Butter cannot be read on the light themes. */
+.status-good{--bar:var(--status-good);--bar-text:var(--status-good-text);}
+.status-keep{--bar:var(--status-keep);--bar-text:var(--status-keep-text);}
+.status-help{--bar:var(--status-help);--bar-text:var(--status-help-text);}
+.day-lift{--bar:var(--day-lift);--bar-text:var(--day-lift-text);}
+.day-cardio{--bar:var(--day-cardio);--bar-text:var(--day-cardio-text);}
+.day-rest{--bar:var(--day-rest);--bar-text:var(--day-rest-text);}
+.color-bar{display:flex;align-items:center;gap:8px;padding:6px 10px;border:1.5px solid transparent;border-radius:var(--radius-sm);background:var(--bar,var(--surface-raised));color:var(--bar-text,var(--text));}
+.color-bar.is-unrated{border:1.5px dashed var(--border-focus);}
+.status-label{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:var(--radius-sm);background:var(--bar);color:var(--bar-text);font-size:calc(12px * var(--type-scale,1));font-weight:700;white-space:nowrap;}
+.status-icon{width:16px;height:16px;flex-shrink:0;}
+.color-bar .status-icon{margin-left:auto;}
 
 
 /* R9: visually-hidden but screen-reader-readable content (PIN-dot progress
