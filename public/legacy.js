@@ -15233,7 +15233,7 @@ function renderWorkout(){
   var html='';
   if(dayType==='lift') html+=_renderLiftDay();
   else if(dayType==='walk') html+=_renderWalkDay();
-  else html='<div class="wo-walk-card" style="background:#f0eee8;border-color:#c0b890;"><div class="wo-walk-icon">&#128564;</div><div class="wo-walk-title" style="color:#4a3e28;">Rest Day</div><div class="wo-walk-desc" style="color:#3a3028;">Recovery is where the adaptation happens.<br>Sleep well, stay hydrated, eat protein.</div></div>';
+  else html='<div class="wo-walk-card"><div class="wo-walk-icon">&#128564;</div><div class="wo-walk-title">Rest Day</div><div class="wo-walk-desc">Recovery is where the adaptation happens.<br>Sleep well, stay hydrated, eat protein.</div></div>';
   document.getElementById('woContent').innerHTML=html;
 }
 

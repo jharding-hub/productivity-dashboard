@@ -9,7 +9,7 @@ export default function WorkoutModal() {
             <span
               className="panel-badge"
               id="completedWorkoutsCounter"
-              style={{ marginLeft: 8, background: 'var(--green-dim)', color: 'var(--green)' }}
+              style={{ marginLeft: 8, background: 'var(--surface-raised)', color: 'var(--text-dim)' }}
             >
               0
             </span>
