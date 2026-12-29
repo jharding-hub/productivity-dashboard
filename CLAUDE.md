@@ -44,7 +44,7 @@ Two repos:
   esbuild-minify dist/legacy.js and the two hashed files below, then
   scripts/stamp-sw.js stamps the SW version from the git short hash; outputs
   to dist/)
-- scripts/vite-helpers-plugin.mjs (build only) joins the 9 helper scripts
+- scripts/vite-helpers-plugin.mjs (build only) joins the 10 helper scripts
   into assets/helpers-<hash>.js and emits public/legacy.js as
   assets/legacy-<hash>.js. The built index.html names that file in
   `<meta name="centerpost-legacy-src">`; src/App.jsx loads it from there and
@@ -69,7 +69,7 @@ Two repos:
 - Clean build artifacts:     make clean   -> rm -rf dist node_modules/.cache
 - vite.config.js `base` must stay correct or the deployed page renders blank
   (React never mounts). This has bitten me before.
-- Tests: 20 `npm run test:*` scripts. For anything without a test, also verify
+- Tests: 21 `npm run test:*` scripts. For anything without a test, also verify
   in the browser with `make dev`. Area each one covers:
   - test:sync — MANDATORY for any merge/tombstone change
   - test:sync-e2e — two-client sync (needs Firestore emulator)
@@ -91,6 +91,7 @@ Two repos:
   - test:legacy-hash — hashed legacy.js name and its meta tag
   - test:boot-guard — one reload when a build file fails mid-deploy
   - test:legacy-ready — Sign In / Sign Up clicked before legacy.js loads
+  - test:status — workout status color rule
 
 ## Sync invariants — read before touching delete/complete or the merge
 - Deletion and completion are durable, SYNCED FACTS, never the mere absence of

@@ -85,7 +85,7 @@ const HTML_PATH = /\.html?$|\/$/;
 // is served stale, legacy.js can call a symbol the old copy lacks and throw at
 // init -- a real prod crash (reconcileLifetimeCounter ReferenceError, cc0eee5).
 // boot-guard.js (2026-12-23) is listed too: it must be the current copy.
-const APP_SCRIPT_PATH = /\/(legacy|config|boot-guard|journal-crypto|quick-add-parser|recurrence-engine|sync-merge|date-utils|day-progress|csv-export|inline-edit|argon2\.min)\.js$/;
+const APP_SCRIPT_PATH = /\/(legacy|config|boot-guard|journal-crypto|quick-add-parser|recurrence-engine|sync-merge|workout-status|date-utils|day-progress|csv-export|inline-edit|argon2\.min)\.js$/;
 
 // A same-origin script/style/asset response whose Content-Type is text/html
 // is Cloudflare Pages' SPA fallback wearing that URL -- it answers ANY path

@@ -1,14 +1,14 @@
-// Joins the 9 helper scripts into one hashed file at build time.
+// Joins the 10 helper scripts into one hashed file at build time.
 // docs/plans/vite-bundling.md, Step 2 (option B1).
 //
-// index.html wraps the 9 helper <script> tags in
+// index.html wraps the 10 helper <script> tags in
 //   <!-- helpers:start --> ... <!-- helpers:end -->
 // In `vite build` only, this plugin reads those files from public/ in that
 // order, joins them into ONE classic script (so they still share one global
 // scope and legacy.js still sees every bare name, including the mutable
-// _dateEditActive), emits it as assets/helpers-<hash>.js, and swaps the 9 tags
+// _dateEditActive), emits it as assets/helpers-<hash>.js, and swaps the 10 tags
 // in the BUILT index.html for one tag. The source index.html, `vite dev`, the
-// node tests and public/sw.js are unchanged. The 9 source files are still
+// node tests and public/sw.js are unchanged. The 10 source files are still
 // copied to dist/ as before (old tabs and dev still load them by name).
 //
 // Step 6 (same plugin): public/legacy.js is also emitted as

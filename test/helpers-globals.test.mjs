@@ -1,7 +1,7 @@
 // Locks in the globals the helper scripts hand to legacy.js.
 // Run: npm run test:helpers
 //
-// WHY THIS EXISTS (docs/plans/vite-bundling.md, Step 1): the 9 helper scripts
+// WHY THIS EXISTS (docs/plans/vite-bundling.md, Step 1): the 10 helper scripts
 // in index.html are classic scripts that share one global scope, and legacy.js
 // calls their functions and reads their variables by bare name (for example
 // _dateEditActive, 8 uses). Step 2 joins them into one built file; this test
@@ -24,7 +24,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const indexHtml = readFileSync(join(root, 'index.html'), 'utf8');
 const readHelper = (p) => readFileSync(join(root, 'public', p), 'utf8');
 
-// The 9 helpers, in page order. config.js is not a helper; Firebase is a CDN
+// The 10 helpers, in page order. config.js is not a helper; Firebase is a CDN
 // script; /src/ and /assets/ are Vite files.
 function helperPaths(html) {
   const out = [];
@@ -61,16 +61,17 @@ const EXPECTED = {
   '/quick-add-parser.js': { window: ['parseQuickAdd'] },
   '/recurrence-engine.js': { window: ['_nextRecurrenceDate', '_nextOccurrenceOnOrAfter', '_missedRepeatCopy'] },
   '/sync-merge.js': { bare: ['reconcileSync', 'mergeById', 'mergeTombstones', 'SYNC_VERSION'] },
+  '/workout-status.js': { window: ['workoutRange', 'workoutStatus'] },
   '/date-utils.js': { bare: ['todayStr', 'fmtDate', 'setDayAnchorMinutes'], window: ['_anchoredNow'] },
   '/day-progress.js': { bare: ['bannerWindow', 'bannerPhase'] },
   '/csv-export.js': { bare: ['downloadCSV'] },
   '/inline-edit.js': { bare: ['makeEditable', 'makeDateClickable', 'refreshEditables'], window: ['_registerPanelRenderers'] },
 };
 
-test('index.html lists exactly the 9 helpers, in the expected order', () => {
+test('index.html lists exactly the 10 helpers, in the expected order', () => {
   assert.deepEqual(HELPERS, [
     '/argon2.min.js', '/journal-crypto.js', '/quick-add-parser.js',
-    '/recurrence-engine.js', '/sync-merge.js', '/date-utils.js',
+    '/recurrence-engine.js', '/sync-merge.js', '/workout-status.js', '/date-utils.js',
     '/day-progress.js', '/csv-export.js', '/inline-edit.js',
   ]);
 });
@@ -137,7 +138,7 @@ test('every name in EXPECTED belongs to a helper that index.html loads', () => {
 
 // ---- Step 2: the build-time join (scripts/vite-helpers-plugin.mjs) ----
 
-test('the helper markers wrap exactly the 9 helpers, in page order', () => {
+test('the helper markers wrap exactly the 10 helpers, in page order', () => {
   assert.deepEqual(helperRegion(indexHtml).paths, HELPERS);
 });
 
@@ -148,7 +149,7 @@ test('the joined file holds every helper once, in page order', () => {
 });
 
 test('joined and separate loading leave the same globals behind', () => {
-  // A joined file hoists function declarations across all 9 files, so a name
+  // A joined file hoists function declarations across all 10 files, so a name
   // declared in two helpers would resolve differently. Compare every global.
   const baseline = new Set(Object.getOwnPropertyNames(new JSDOM('', { runScripts: 'outside-only' }).window));
   const snapshot = (w) => {
@@ -163,7 +164,7 @@ test('joined and separate loading leave the same globals behind', () => {
   assert.deepEqual(snapshot(loadHelpers('joined')), snapshot(loadHelpers('separate')));
 });
 
-test('the built page swaps the 9 tags for one helpers tag, in the same place', () => {
+test('the built page swaps the 10 tags for one helpers tag, in the same place', () => {
   const built = replaceHelperTags(indexHtml, '/assets/helpers-abc12345.js');
   const srcs = [...built.matchAll(/<script\b[^>]*?\ssrc\s*=\s*["']([^"']+)["']/gi)].map((m) => m[1]);
   for (const p of HELPERS) assert.ok(!srcs.includes(p), `${p} tag is gone`);
