@@ -3346,7 +3346,7 @@ body:has(#loginGate:not(.hidden)) :is(#statusBar,#mobileTabBar,#axis-assistant-r
 .fd-sets{display:flex;flex-direction:column;gap:16px;margin:0;padding:0;list-style:none;}
 .fd-sets-row{display:flex;justify-content:space-between;gap:12px;margin-bottom:7px;font-size:calc(15px * var(--type-scale,1));font-variant-numeric:tabular-nums;}
 .fd-bar{display:flex;height:10px;border-radius:5px;background:var(--border);overflow:hidden;}
-.fd-bar div{height:100%;background:var(--accent);}
+.fd-bar div{height:100%;background:var(--bar,var(--accent));}
 .fd-bar .is-added{opacity:.55;}
 .fd-day.has-adds{border-color:var(--accent);}
 .fd-day-tag{color:var(--accent);font-size:calc(14px * var(--type-scale,1));line-height:1.35;}
@@ -3376,10 +3376,18 @@ body:has(#loginGate:not(.hidden)) :is(#statusBar,#mobileTabBar,#axis-assistant-r
 .fd-lifts{min-width:0;}
 .fd-lifts tbody th{white-space:normal;}
 .fd-lift-sets{font-variant-numeric:tabular-nums;}
-.fd-status{display:flex;align-items:center;gap:7px;font-weight:600;}
-.fd-status::before{content:'';flex:none;width:10px;height:10px;border-radius:50%;background:var(--orange);}
-.fd-status.is-short::before{background:var(--red);}
-.fd-status.is-ready::before{background:var(--green);}
+/* Status colors. The classes that pick --bar are at the top of this file. */
+.fd-rated{border:2px solid var(--bar,var(--border));}
+.fd-rated.is-unrated{border:2px dashed var(--border-focus);}
+.fd-mark{flex:none;padding:2px;vertical-align:middle;}
+.fd-verdict{display:flex;flex:1 1 300px;align-items:center;gap:16px;}
+.fd-verdict-text{flex:1;min-width:0;}
+.fd-verdict .fd-mark{padding:10px;}
+.fd-verdict .fd-mark .status-icon{width:28px;height:28px;}
+.fd-lift-next .status-label{margin-bottom:4px;}
+.fd-sets-count{display:flex;align-items:center;gap:8px;text-align:right;}
+.fd-idea-title .fd-mark{margin-right:8px;}
+.fd-idea-title .status-icon{width:12px;height:12px;}
 /* On a phone each lift stacks, so the next step is never off to the side. */
 .fd-headline-note{margin:8px 0 0;line-height:1.55;}
 .fd-strip{width:100%;min-width:860px;table-layout:fixed;border-collapse:separate;border-spacing:6px;font-size:calc(14px * var(--type-scale,1));}

@@ -82,6 +82,39 @@ const DATE = { month: 'short', day: 'numeric' };
 
 // Copper, blue and gray say the type of day (see app.css). A walk is cardio.
 const dayClass = type => 'day-' + (type === 'lift' ? 'lift' : type === 'rest' ? 'rest' : 'cardio');
+
+// ── Status colors ──
+// The rules are in public/workout-status.js. An older cached copy has none.
+const rate = (name, ...args) => (window.wellnessStatus ? window.wellnessStatus[name](...args) : '');
+// The outline of a rated box, or a dashed one when there is nothing to rate.
+const outline = st => ' fd-rated ' + (st ? 'status-' + st : 'is-unrated');
+
+// The Workout screen's icons and screen reader labels (WO_STATUS in legacy.js).
+function StatusIcon({ st }) {
+  const info = window.WO_STATUS && window.WO_STATUS[st];
+  if (!info) return null;
+  return (
+    <svg className="status-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"
+      strokeLinecap="round" strokeLinejoin="round" role="img" aria-label={info[0]}>
+      <path d={info[1]} />
+    </svg>
+  );
+}
+
+// A small square with the icon alone. Nothing when there is no rating.
+function Mark({ st }) {
+  return st ? <span className={'status-label fd-mark status-' + st}><StatusIcon st={st} /></span> : null;
+}
+
+// A page's main message with its icon. The card around it takes the outline.
+function Verdict({ st, children }) {
+  return (
+    <div className="fd-verdict">
+      <Mark st={st} />
+      <div className="fd-verdict-text">{children}</div>
+    </div>
+  );
+}
 const hours = min => Math.floor(min / 60) + 'h ' + (min % 60) + 'm';
 const count = n => n.toLocaleString();
 
@@ -401,6 +434,11 @@ function WeekTab({ refresh }) {
   const days = dates.map((date, i) => ({ date, done: liftDone(sessions, date), ...plannedDay(i) }));
   const { muscles, tags, ideas } = window.workoutCoach(days, window.WO_MUSCLES, window.state.workoutAdds, today, SET_TARGET);
   const exName = id => window.WO_EXERCISES[id].name;
+  // Rated on the number its row shows: the plan's sets plus any added.
+  const muscleStatus = name => {
+    const m = muscles.find(x => x.name === name);
+    return m ? rate('sets', m.sets + m.added, SET_TARGET) : '';
+  };
   const toggle = idea => {
     window.woSetAdd(idea.date, idea.ex, idea.on ? 0 : idea.n);
     refresh();
@@ -432,10 +470,13 @@ function WeekTab({ refresh }) {
           </p>
           <ul className="fd-sets">
             {muscles.map(m => (
-              <li key={m.name}>
+              <li key={m.name} className={muscleStatus(m.name) ? 'status-' + muscleStatus(m.name) : undefined}>
                 <div className="fd-sets-row">
                   <span>{m.name}</span>
-                  <span className="fd-note">{m.sets + m.added} of {SET_TARGET} sets{m.added > 0 && ', ' + m.added + ' added'}</span>
+                  <span className="fd-sets-count">
+                    <span className="fd-note">{m.sets + m.added} of {SET_TARGET} sets{m.added > 0 && ', ' + m.added + ' added'}</span>
+                    <Mark st={muscleStatus(m.name)} />
+                  </span>
                 </div>
                 <div className="fd-bar" aria-hidden="true">
                   <div style={{ width: Math.min(100, m.sets / SET_TARGET * 100) + '%' }} />
@@ -455,7 +496,7 @@ function WeekTab({ refresh }) {
               {ideas.map(i => (
                 <li key={i.date + i.ex} className="fd-idea">
                   <div>
-                    <div className="fd-idea-title">{exName(i.ex)}, {setCount(i.n)}</div>
+                    <div className="fd-idea-title"><Mark st={muscleStatus(i.muscle)} />{exName(i.ex)}, {setCount(i.n)}</div>
                     <div className="fd-note">
                       {dayLabel(i.date, { weekday: 'long' })}. Takes {i.muscle.toLowerCase()} from {i.from} sets to {i.from + i.n}.
                     </div>
@@ -483,6 +524,7 @@ function WeekTab({ refresh }) {
 }
 
 const STATUS = { short: 'Short', track: 'On track', ready: 'Ready' };
+const LIFT_COLOR = { short: 'help', track: 'keep', ready: 'good' };
 
 // The last sets as on the Workout screen: "100 × 8, 8, 7", or "90 × 8, 100 × 6"
 // when the weight changed (each set stays on one line). No weight typed: just the
@@ -544,17 +586,19 @@ function LiftsHeadline({ lifts }) {
     return i ? name.charAt(0).toLowerCase() + name.slice(1) : name;
   }));
   return (
-    <div className="fd-card">
-      <div className="fd-headline">
-        {ready.length ? names + (ready.length === 1 ? ' is' : ' are') + ' ready ' + what + '.' : 'No lift is ready to step up yet.'}
-      </div>
-      {short > 0 && (
-        <p className="fd-note fd-headline-note">
-          {short} of your {rated.length} {rated.length === 1 ? 'lift' : 'lifts'} fell short of the rep range on the last set.
-          For those, get the reps before you add weight.
-          {rated.some(l => l.help) && ' On assisted pull-ups, a lower number means progress.'}
-        </p>
-      )}
+    <div className={'fd-card' + outline(ready.length ? 'good' : '')}>
+      <Verdict st={ready.length ? 'good' : ''}>
+        <div className="fd-headline">
+          {ready.length ? names + (ready.length === 1 ? ' is' : ' are') + ' ready ' + what + '.' : 'No lift is ready to step up yet.'}
+        </div>
+        {short > 0 && (
+          <p className="fd-note fd-headline-note">
+            {short} of your {rated.length} {rated.length === 1 ? 'lift' : 'lifts'} fell short of the rep range on the last set.
+            For those, get the reps before you add weight.
+            {rated.some(l => l.help) && ' On assisted pull-ups, a lower number means progress.'}
+          </p>
+        )}
+      </Verdict>
     </div>
   );
 }
@@ -668,7 +712,7 @@ function PatternsTab({ watch }) {
                   <td className="fd-lift-next">
                     {l.status ? (
                       <>
-                        <div className={'fd-status is-' + l.status}>{STATUS[l.status]}</div>
+                        <div><span className={'status-label status-' + LIFT_COLOR[l.status]}><StatusIcon st={LIFT_COLOR[l.status]} />{STATUS[l.status]}</span></div>
                         {stepText(l)}
                       </>
                     ) : (
