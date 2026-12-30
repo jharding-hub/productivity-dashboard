@@ -21,7 +21,7 @@ import ToolKitPanel from './components/ToolKitPanel';
 import LandingLogin from './components/LandingLogin';
 import StatusBar from './components/StatusBar';
 import ProjectDashboard from './components/ProjectDashboard';
-import FitnessDashboard from './components/FitnessDashboard';
+import FitnessDashboard, { TodayWorkoutCard } from './components/FitnessDashboard';
 import { markLegacyLoaded, markLegacyFailed } from './legacyReady';
 
 let legacyLoaded = false;
@@ -51,7 +51,12 @@ export default function App() {
     legacyLoaded = true;
     ref.current.innerHTML = markup;
 
+    // Not in the markup: renderTodayView() rebuilds the Today view's HTML, so it
+    // moves this same box back in each time instead of wiping what React drew.
+    window._todayWorkoutBox = document.createElement('div');
+
     setMounts({
+      todayWorkout: window._todayWorkoutBox,
       banner: document.getElementById('day-timeline-banner-root'),
       routines: document.getElementById('routines-panel-root'),
       workout: document.getElementById('workout-modal-root'),
@@ -146,6 +151,7 @@ export default function App() {
         initialProjectId={initialProjectId}
         onClose={() => setProjectDashboardOpen(false)}
       />
+      {mounts.todayWorkout && createPortal(<TodayWorkoutCard />, mounts.todayWorkout)}
       <FitnessDashboard open={fitnessOpen} onClose={() => setFitnessOpen(false)} />
     </>
   );

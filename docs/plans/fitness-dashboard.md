@@ -285,6 +285,15 @@ Citations, checked against their abstracts on 2026-12-28:
   2021 (34489178) is weaker than the design says: no clear gain in performance or
   VO2peak, and only endurance training was studied.
 
+## Workout card on the Today view (2026-12-30)
+`TodayWorkoutCard` in `FitnessDashboard.jsx` is a short version of the Today tab on the
+dashboard's Today view, shown while the Personal Wellness panel is switched on.
+- `renderTodayView()` rebuilds its HTML, so React draws into `window._todayWorkoutBox`
+  (made in `App.jsx`) and `renderTodayView()` puts that box back each time.
+- It uses the tab's own functions, so a rule changed there changes here.
+- `useWatchData(open, quietMs)`: the card asks jarvis at most every 30 minutes and never
+  on a timer, except once on a new day. Each request costs a KV write.
+
 ## Watch and food data
 Built 2026-12-28. See `docs/plans/athletedata-link.md`. The "n/a" column above fills in for
 Joe's account once Joe connects it. Step 8's protein, sleep and HRV cards can use

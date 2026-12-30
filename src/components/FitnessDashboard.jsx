@@ -133,7 +133,8 @@ function latestTile(days, field, unit, today) {
   if (!have.length) return { value: 'Not synced' };
   const last = have[have.length - 1];
   const avg = Math.round(have.reduce((sum, d) => sum + d[field], 0) / have.length);
-  return { value: last[field] + ' ' + unit, note: when(last.date, today) + '. 30-day average is ' + avg };
+  const day = when(last.date, today);
+  return { value: last[field] + ' ' + unit, day, note: day + '. 30-day average is ' + avg };
 }
 
 // A number that only means something for today, or the last day that has one.
@@ -1143,16 +1144,11 @@ function NextTab({ refresh, watch }) {
 // A tab is listed only once it is built.
 const TABS = [['today', 'Today', TodayTab], ['log', 'Log', LogTab], ['week', 'Week coach', WeekTab], ['patterns', 'Patterns', PatternsTab], ['next', 'Next 2 weeks', NextTab]];
 
-export default function FitnessDashboard({ open, onClose }) {
-  const [_tick, setTick] = useState(0); // only forces a redraw
-  const [tab, setTab] = useState('today');
-  const refresh = useCallback(() => setTick(t => t + 1), []);
-  const watch = useWatchData(open);
-
-  // The small panel redraws whenever workouts change, including a sync from
-  // another device, and that path doesn't send centerpost-state-change. So watch
-  // the panel too, or this page would go stale while it is open. The Workout
-  // screen's class changes when it closes, which picks up a new workout style.
+// Redraws while open. The small panel redraws whenever workouts change, including a
+// sync from another device, and that path doesn't send centerpost-state-change. So
+// watch the panel too, or the numbers would go stale while they are on screen. The
+// Workout screen's class changes when it closes, which picks up a new workout style.
+function useWorkoutRefresh(open, refresh) {
   useEffect(() => {
     if (!open) return;
     window.addEventListener('centerpost-state-change', refresh);
@@ -1168,6 +1164,71 @@ export default function FitnessDashboard({ open, onClose }) {
       observer.disconnect();
     };
   }, [open, refresh]);
+}
+
+// ── Today view card ──
+// A short version of the Today tab on the dashboard's Today view. App.jsx draws it
+// into a box of its own, which renderTodayView() in legacy.js puts back on the page
+// after each redraw. Same sums and rules as the tab, so the two agree.
+const CARD_WATCH_MS = 30 * 60 * 1000;
+
+export function TodayWorkoutCard() {
+  const [_tick, setTick] = useState(0); // only forces a redraw
+  const refresh = useCallback(() => setTick(t => t + 1), []);
+  // legacy.js sends this when the Today view is drawn or left, and when a panel is
+  // switched on or off.
+  useEffect(() => {
+    window.addEventListener('centerpost-today-view', refresh);
+    return () => window.removeEventListener('centerpost-today-view', refresh);
+  }, [refresh]);
+  const s = window.state;
+  const shown = !!s && s.viewMode === 'today' && !!s.visiblePanels && s.visiblePanels.fitness === true;
+  const user = shown && window.firebase && window.firebase.auth().currentUser;
+  useWorkoutRefresh(shown, refresh);
+  // The account, not just true: the card can be drawn before sign-in finishes.
+  const watch = useWatchData(user ? user.uid : '', CARD_WATCH_MS);
+  if (!shown) return null;
+
+  const today = window._woLocalDayKey();
+  const workouts = readWorkouts(today);
+  const plan = readPlan(today, workouts ? workouts.sessions : []);
+  if (!plan) return null;
+  const days = watch.data && watch.data.days;
+  const st = todayStatus(days, today, workouts);
+  const latest = (field, unit) => {
+    const { value, day } = latestTile(days, field, unit, today);
+    return { value, note: day };
+  };
+  return (
+    <section className="today-section" aria-label="Workout">
+      <div className="today-section-title">Workout</div>
+      <div className={'fd-card tw-card' + outline(plan.done ? 'good' : '')}>
+        <Verdict st={plan.done ? 'good' : ''}>
+          <div className="tw-headline">{plan.headline}</div>
+        </Verdict>
+        <div className="tw-tiles">
+          {days && <Tile name="Sleep" status={st.sleep} {...todayTile(days, 'sleepMin', hours, today, 'Last night')} />}
+          {days && <Tile name="HRV" status={st.hrv} {...latest('hrv', 'ms')} />}
+          {days && <Tile name="Resting heart rate" status={st.restingHr} {...latest('restingHr', 'bpm')} />}
+          <Tile name="Lifting this week" status={st.week} value={workouts ? workouts.days.week + ' of ' + LIFT_DAYS : NA} />
+        </div>
+        <div className="tw-actions">
+          {plan.open && (
+            <button type="button" className="btn btn-accent" onClick={() => openWorkout(plan.open.index)}>{plan.open.text}</button>
+          )}
+          <button type="button" className="btn" onClick={() => window.openPanelOverlay('fitness')}>Open Personal Wellness</button>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+export default function FitnessDashboard({ open, onClose }) {
+  const [_tick, setTick] = useState(0); // only forces a redraw
+  const [tab, setTab] = useState('today');
+  const refresh = useCallback(() => setTick(t => t + 1), []);
+  const watch = useWatchData(open);
+  useWorkoutRefresh(open, refresh);
 
   useEffect(() => {
     if (!open) return;

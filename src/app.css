@@ -3338,6 +3338,18 @@ body:has(#loginGate:not(.hidden)) :is(#statusBar,#mobileTabBar,#axis-assistant-r
 .fd-tab[aria-current="page"]{background:var(--accent);border-color:var(--accent);color:var(--bg);}
 .fd-tab:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
 .fd-log-btn{align-self:flex-start;}
+/* The Workout card on the dashboard's Today view: a short version of the Today tab. */
+.tw-card{display:flex;flex-direction:column;gap:14px;padding:16px;}
+.tw-card .fd-verdict{flex:none;}
+.tw-headline{color:var(--text);font-size:calc(18px * var(--type-scale,1));font-weight:600;line-height:1.3;}
+.tw-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;}
+.tw-tiles .fd-tile{gap:6px;padding-bottom:10px;}
+.tw-tiles .fd-tile > div{padding:0 12px;}
+.tw-tiles .fd-tile-name{display:flex;align-items:center;gap:4px;min-height:44px;padding:6px 12px;font-size:calc(13px * var(--type-scale,1));line-height:1.2;box-sizing:border-box;}
+.tw-tiles .fd-tile-value{font-size:calc(18px * var(--type-scale,1));}
+.tw-tiles .fd-note{font-size:calc(13px * var(--type-scale,1));}
+.tw-actions{display:flex;flex-wrap:wrap;gap:10px;}
+.tw-actions .btn{flex:1 1 200px;min-height:44px;justify-content:center;}
 .fd-week{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:0;padding:0;list-style:none;}
 .fd-day{display:flex;flex-direction:column;gap:8px;min-height:104px;padding:14px;}
 .fd-day-bar{margin:-14px -14px 0;border:0;border-radius:var(--radius-sm) var(--radius-sm) 0 0;font-size:calc(14px * var(--type-scale,1));font-weight:700;}

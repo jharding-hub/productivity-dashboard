@@ -10,6 +10,7 @@ const BACK_MS = 2 * 60 * 1000;
 const LIMIT_MS = 45 * 1000;
 let cache = null;   // { key, at, value }, the last good answer
 let pending = null; // { key, promise }, the request now running
+const adopters = new Set(); // every open user of the hook, told of each new answer
 
 async function ask(user, path) {
   const token = await user.getIdToken();
@@ -51,7 +52,10 @@ function fetchOnce(user, today, key) {
   const limit = new Promise((_ok, no) => { setTimeout(no, LIMIT_MS, new Error('timeout')); });
   mine.promise = Promise.race([load(user, today), limit]).catch(() => ({ error: true })).then(next => {
     // A failed refresh is not kept, so the next check tries again.
-    if (!next.error && !next.connect) cache = { key, at: Date.now(), value: next };
+    if (!next.error && !next.connect) {
+      cache = { key, at: Date.now(), value: next };
+      adopters.forEach(adopt => adopt());
+    }
     if (pending === mine) pending = null;
     return next;
   });
@@ -63,7 +67,12 @@ function fetchOnce(user, today, key) {
 // screen the numbers reload every FRESH_MS, and on coming back to the app when
 // they are older than BACK_MS. reload() asks right away. The old numbers stay up
 // during a reload and after a failed one.
-export function useWatchData(open) {
+//
+// quietMs is for a surface that can stay open all day (the Today view card). Each
+// request costs Cloudflare KV writes, so it doesn't ask on a timer: only on opening,
+// on a new day, and on coming back when the numbers are older than quietMs. It still
+// shows whatever the full page loads.
+export function useWatchData(open, quietMs) {
   const [state, setState] = useState({});
   const checkRef = useRef(null);
   useEffect(() => {
@@ -78,14 +87,16 @@ export function useWatchData(open) {
       const today = window._woLocalDayKey();
       const key = user.uid + '|' + today;
       const kept = cache && cache.key === key ? cache : null;
-      if (key !== shown) {
+      const isNew = key !== shown;
+      if (isNew) {
         // First look, a new day or another account: never show the old numbers.
         shown = key;
         lastTry = 0;
         setState(kept ? { ...kept.value, at: kept.at } : {});
       }
       if (auto && kept && !kept.value.data) return; // this account has no link
-      if (Date.now() - Math.max(kept ? kept.at : 0, lastTry) < minAge) return;
+      const limit = isNew && quietMs ? quietMs : minAge;
+      if (Date.now() - Math.max(kept ? kept.at : 0, lastTry) < limit) return;
       lastTry = Date.now();
       setState(old => ({ ...old, busy: true }));
       const next = await fetchOnce(user, today, key);
@@ -93,20 +104,24 @@ export function useWatchData(open) {
       setState(old => (next.error ? { ...old, busy: false, error: true } : { ...next, at: Date.now() }));
     };
 
+    const adopt = () => { if (!stopped && cache && cache.key === shown) setState({ ...cache.value, at: cache.at }); };
+    adopters.add(adopt);
     checkRef.current = () => check(0);
-    check(FRESH_MS);
-    const tick = setInterval(() => { if (!document.hidden) check(FRESH_MS, true); }, 60 * 1000);
-    const back = () => { if (!document.hidden) check(BACK_MS, true); };
+    check(quietMs || FRESH_MS);
+    // With quietMs the tick only acts on a new day.
+    const tick = setInterval(() => { if (!document.hidden) check(quietMs ? Infinity : FRESH_MS, true); }, 60 * 1000);
+    const back = () => { if (!document.hidden) check(quietMs || BACK_MS, true); };
     document.addEventListener('visibilitychange', back);
     window.addEventListener('focus', back);
     return () => {
       stopped = true;
       checkRef.current = null;
+      adopters.delete(adopt);
       clearInterval(tick);
       document.removeEventListener('visibilitychange', back);
       window.removeEventListener('focus', back);
     };
-  }, [open]);
+  }, [open, quietMs]);
   const reload = useCallback(() => { if (checkRef.current) checkRef.current(); }, []);
   return { ...state, reload };
 }

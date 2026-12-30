@@ -2359,6 +2359,7 @@ function applyPanelVisibility(){
   // next full app launch).
   _pagerRefresh();
   updateFocusBanner();
+  _todayViewChanged();
 }
 
 // Rebuild the rail/pages in place when panel visibility changes while the
@@ -8978,6 +8979,9 @@ function renderTodayView(){
     :'<div id="todayTaskList">'+slice.tasks.map(_taskRowHTML).join('')+'</div>';
   html+='</div>';
 
+  // The Workout card (TodayWorkoutCard in FitnessDashboard.jsx) goes back in here.
+  html+='<div id="todayWorkoutSlot"></div>';
+
   html+='<div class="today-section"><div class="today-section-title">'+(slice.routineTab==='morning'?'Morning routine':'Evening routine')+'</div>';
   html+=slice.routines.length===0
     ?'<div class="empty-state">No '+slice.routineTab+' routine set up.</div>'
@@ -9003,9 +9007,14 @@ function renderTodayView(){
   html+='<div class="today-section"><button class="btn btn-accent" onclick="if(_isMobile()){showMobilePanel(\'time\');}else{openPanelOverlay(\'time\');}">Open Tool Kit</button></div>';
 
   el.innerHTML=html;
+  if(window._todayWorkoutBox)document.getElementById('todayWorkoutSlot').appendChild(window._todayWorkoutBox);
   slice.tasks.forEach(function(t){_wireTaskRowEditable(t,el);});
   refreshEditables();
+  _todayViewChanged();
 }
+// Tells the Workout card to look again: the Today view was drawn or left, or a
+// panel was switched on or off (the card follows Personal Wellness).
+function _todayViewChanged(){window.dispatchEvent(new Event('centerpost-today-view'));}
 
 // R2b: the persistent Today/Everything switch, driving both platforms. Persists
 // state.viewMode, syncs every .vms-btn (there are two -- desktop header + mobile
@@ -9041,6 +9050,7 @@ function setViewMode(mode){
   }else{
     todayEl.style.display='none';
     dashEl.style.display='';
+    _todayViewChanged();
     if(_isMobile())showMobileHome();
     // Panel survey Stage 4 (I-3): Everything view / mobile home is where the
     // Tool Kit entry is actually on screen, so that's where its hint belongs.
