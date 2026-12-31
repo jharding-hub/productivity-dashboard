@@ -294,7 +294,8 @@ dashboard's Today view, shown while the Personal Wellness panel is switched on.
   on a timer, except once on a new day. Each request costs a KV write.
 
 ## Today tab boxes (2026-12-31)
-Joe took the HRV and Weight boxes off the Today tab. HRV is still on Patterns, Next 2
+Joe took the HRV and Weight boxes off the Today tab, and swapped Active calories for
+Workout minutes (`workoutMinTile`, the same daily total as the Patterns row, no color). HRV is still on Patterns, Next 2
 weeks and the dashboard's Workout card. The weigh-in still sets the protein target.
 
 ## Workout minutes on Patterns (2026-12-31)

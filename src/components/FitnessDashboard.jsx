@@ -173,6 +173,15 @@ function todayTile(days, field, text, today, note) {
   return { value: 'Not synced', note: last && 'Last: ' + text(last[field]) + ', ' + dayLabel(last.date, DATE) };
 }
 
+// Minutes of the workouts the watch recorded today, or the last day that has some.
+function workoutMinTile(data, today) {
+  const byDate = laneByDate(data, 'workoutMin');
+  if (!byDate) return {};
+  if (byDate[today]) return { value: byDate[today] + ' min', note: 'So far today' };
+  const last = Object.keys(byDate).filter(d => d < today).sort().pop();
+  return { value: 'None yet today', note: last && 'Last: ' + byDate[last] + ' min, ' + dayLabel(last, DATE) };
+}
+
 function Food({ data, target }) {
   if (!data || data.failed.includes('food')) return <div className="fd-tile-value is-na">{NA}</div>;
   const f = data.food;
@@ -303,7 +312,6 @@ function todayStatus(days, today, workouts, energy) {
     restingHr: usual('restingHr', true),
     energy: rate('energy', energy),
     steps: rate('steps', now.steps),
-    active: days ? rate('active', now.activeKcal, readingsBut(days, 'activeKcal', today)) : '',
     week: workouts ? rate('week', workouts.days.week, due) : '',
   };
 }
@@ -347,7 +355,7 @@ function TodayTab({ watch }) {
         <Tile name="Resting heart rate" status={st.restingHr} {...latestTile(days, 'restingHr', 'bpm', today)} />
         <Tile name="Energy check-in" status={st.energy} value={energy || 'Not logged today'} />
         <Tile name="Steps" status={st.steps} {...todayTile(days, 'steps', count, today, 'So far today')} />
-        <Tile name="Active calories" status={st.active} {...todayTile(days, 'activeKcal', count, today, 'So far today')} />
+        <Tile name="Workout minutes" {...workoutMinTile(watch.data, today)} />
         <Tile
           status={st.week}
           name="Lifting workouts this week"
