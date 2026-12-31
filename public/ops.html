@@ -159,6 +159,7 @@ body { background: var(--bg); color: var(--text); font-family: var(--mono); font
 .card-primary.lg { font-size: 14px; }
 .card-sublabel { font-size: 9px; color: var(--text-dim); letter-spacing: 1.5px; margin-bottom: 8px; }
 .card-lines { font-size: 10px; color: var(--text-dim); line-height: 1.5; max-height: 48px; overflow: hidden; }
+#ln-guardian { white-space: pre-line; }
 
 .card-refresh-btn {
   position: absolute; top: 9px; right: 9px;
@@ -413,15 +414,6 @@ body { background: var(--bg); color: var(--text); font-family: var(--mono); font
 
     <div class="panel-main">
       <div class="agents-bar" id="agents-bar"><!-- generated --></div>
-      <!-- Weekly spend chart — populated when Guardian data loads -->
-      <div id="usage-chart-bar" style="display:none;padding:10px 16px 8px;border-bottom:1px solid var(--border);background:rgba(2,10,22,.5)">
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
-          <span style="font-size:9px;color:var(--text-dim);letter-spacing:2px">7-DAY SPEND</span>
-          <span id="r-week-total" style="font-family:var(--orb);font-size:10px;color:var(--gold)"></span>
-        </div>
-        <div id="usage-chart-svg"></div>
-      </div>
-
       <!-- Security Sweep Section -->
       <div id="security-sweep-section" style="padding:12px 16px;border-bottom:1px solid var(--border);background:rgba(2,10,22,.5)">
         <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">
@@ -583,16 +575,23 @@ const WORKERS = [
   {
     id: 'guardian',
     name: 'GUARDIAN',
-    tag: 'Spend Monitor',
+    tag: 'Usage Monitor',
     color: '#d4a853',
     endpoint: 'https://centerpost-guardian.medicjth.workers.dev/data',
     parse(d) {
       if (!d) return { primary: '—', label: 'NO DATA', lines: [] };
-      const total = (d.platforms || []).reduce((s, p) => s + (p.todayCostUSD || 0), 0);
+      const platforms = d.platforms || [];
+      const cf = platforms.find(p => p.name === 'Cloudflare Workers');
+      const read = cf && cf.totalRequests != null;
+      const percent = /^[\d.]+%/.exec(cf?.note || '')?.[0];
       return {
-        primary: `$${total.toFixed(4)}`,
-        label: 'TODAY SPEND',
-        lines: (d.platforms || []).map(p => `${p.name}: ${p.todayCostUSD != null ? '$' + p.todayCostUSD.toFixed(4) : (p.status || '—')}`)
+        primary: read ? cf.totalRequests.toLocaleString('en-US') : '?',
+        label: read ? 'CLOUDFLARE REQUESTS YESTERDAY' : 'CLOUDFLARE NOT READ',
+        lines: platforms.map(p => {
+          if (p.status === 'skipped') return `${p.name}: not checked`;
+          if (p.warning) return `⚠ ${p.warning}`;
+          return p === cf ? `Cloudflare: ${percent} of free daily limit` : `${p.name}: ${p.status}`;
+        })
       };
     }
   }
@@ -955,7 +954,6 @@ async function fetchAgent(id, silent) {
     const d = await r.json();
     S.data[id] = d;
     setCard(id, d, null);
-    if (id === 'guardian') renderUsageChart();
     if (!silent) stamp();
     return d;
   } catch (e) {
@@ -1006,42 +1004,6 @@ function updateSessionUI() {
 
 function fmtTok(n) {
   return n >= 1000 ? (n / 1000).toFixed(1) + 'K' : String(n);
-}
-
-function buildWeeklyChart(history7d) {
-  if (!history7d || history7d.length === 0) return '';
-  const max = Math.max(0.00001, ...history7d.map(d => d.totalUSD));
-  const W = 500, H = 68, gap = 4;
-  const barW = Math.floor((W - gap * (history7d.length - 1)) / history7d.length);
-  const maxBarH = H - 24;
-  let svg = '';
-  history7d.forEach((d, i) => {
-    const bh = Math.max(2, Math.round((d.totalUSD / max) * maxBarH));
-    const x  = i * (barW + gap);
-    const y  = H - bh - 16;
-    const isToday = i === history7d.length - 1;
-    const label = d.date.slice(5); // MM-DD
-    svg +=
-      `<rect x="${x}" y="${y}" width="${barW}" height="${bh}" fill="${isToday ? 'rgba(0,212,255,.75)' : 'rgba(0,212,255,.2)'}" rx="1"/>` +
-      (isToday ? `<rect x="${x}" y="${y}" width="${barW}" height="1.5" fill="rgba(0,212,255,.95)"/>` : '') +
-      `<text x="${x + barW/2}" y="${H - 2}" fill="rgba(0,212,255,.38)" font-size="8" text-anchor="middle" font-family="Share Tech Mono,monospace">${label}</text>` +
-      (d.totalUSD > 0 ? `<text x="${x + barW/2}" y="${y - 3}" fill="rgba(0,212,255,.6)" font-size="8" text-anchor="middle" font-family="Share Tech Mono,monospace">$${d.totalUSD.toFixed(4)}</text>` : '');
-  });
-  return `<svg viewBox="0 0 ${W} ${H}" width="100%" style="overflow:visible" xmlns="http://www.w3.org/2000/svg">${svg}</svg>`;
-}
-
-function renderUsageChart() {
-  const g = S.data.guardian;
-  if (!g || !g.history7d) return;
-  const bar = document.getElementById('usage-chart-bar');
-  const svgEl = document.getElementById('usage-chart-svg');
-  const tot = document.getElementById('r-week-total');
-  if (!bar || !svgEl) return;
-  const weekTotal = g.history7d.reduce((s, d) => s + d.totalUSD, 0) + (g.totalCostUSD || 0);
-  if (tot) tot.textContent = `7d: $${weekTotal.toFixed(4)}`;
-  const chart = buildWeeklyChart([...g.history7d, { date: g.date || 'Today', totalUSD: g.totalCostUSD || 0, anthropicUSD: 0 }]);
-  svgEl.innerHTML = chart;
-  bar.style.display = 'block';
 }
 
 // ════════════════════════════════════════════════════════════════════════
@@ -1145,7 +1107,7 @@ function renderQuickActions() {
     ...WORKERS.map(w => ({ label: `↺ ${w.name}`, fn: () => qaWorker(w) })),
     { label: 'ALL STATUS',    fn: () => sendChat('Give me a full status summary for all workers.') },
     { label: 'MORNING BRIEF', fn: () => sendChat('Summarize my morning briefing from Pulse.') },
-    { label: 'SPEND REPORT',  fn: () => sendChat('What is my total API spend today? Break it down.') },
+    { label: 'USAGE REPORT',  fn: () => sendChat('What was yesterday\'s usage on each platform? Say which ones were not checked.') },
     { label: 'HEALTH CHECK',  fn: () => sendChat('Are all Centerpost endpoints responding? Any anomalies?') },
   ];
   document.getElementById('quick-row').innerHTML =
@@ -1197,7 +1159,9 @@ async function sendChat(override) {
 
   const ctx = Object.entries(S.data).map(([id, d]) => {
     const w = WORKERS.find(x => x.id === id);
-    return `${w?.name || id}: ${JSON.stringify(d)}`;
+    // Guardian's empty dollar fields would read as "nothing was spent".
+    const shown = id === 'guardian' ? { date: d.date, platforms: d.platforms } : d;
+    return `${w?.name || id}: ${JSON.stringify(shown)}`;
   }).join('\n');
 
   try {
