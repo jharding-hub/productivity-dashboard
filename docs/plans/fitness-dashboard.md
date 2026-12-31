@@ -293,6 +293,10 @@ dashboard's Today view, shown while the Personal Wellness panel is switched on.
 - `useWatchData(open, quietMs)`: the card asks jarvis at most every 30 minutes and never
   on a timer, except once on a new day. Each request costs a KV write.
 
+## Today tab boxes (2026-12-31)
+Joe took the HRV and Weight boxes off the Today tab. HRV is still on Patterns, Next 2
+weeks and the dashboard's Workout card. The weigh-in still sets the protein target.
+
 ## Day choices (2026-12-31)
 Joe wanted to swap days by how their body feels, not by a schedule. The standard week in
 `WO_DAYS` (Mon, Wed, Fri Weights; Tue, Thu, Sat Movement; Sun Rest day) is a suggestion.

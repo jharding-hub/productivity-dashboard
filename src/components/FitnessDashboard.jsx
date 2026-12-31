@@ -173,12 +173,6 @@ function todayTile(days, field, text, today, note) {
   return { value: 'Not synced', note: last && 'Last: ' + text(last[field]) + ', ' + dayLabel(last.date, DATE) };
 }
 
-function weightTile(data, today) {
-  if (!data || data.failed.includes('weight')) return {};
-  if (!data.weight) return { value: 'Not synced' };
-  return { value: data.weight.lb + ' lb', note: when(data.weight.date, today) };
-}
-
 function Food({ data, target }) {
   if (!data || data.failed.includes('food')) return <div className="fd-tile-value is-na">{NA}</div>;
   const f = data.food;
@@ -350,7 +344,6 @@ function TodayTab({ watch }) {
       )}
       <div className="fd-tiles">
         <Tile name="Sleep" status={st.sleep} {...todayTile(days, 'sleepMin', hours, today, 'Last night')} />
-        <Tile name="HRV" status={st.hrv} {...latestTile(days, 'hrv', 'ms', today)} />
         <Tile name="Resting heart rate" status={st.restingHr} {...latestTile(days, 'restingHr', 'bpm', today)} />
         <Tile name="Energy check-in" status={st.energy} value={energy || 'Not logged today'} />
         <Tile name="Steps" status={st.steps} {...todayTile(days, 'steps', count, today, 'So far today')} />
@@ -361,7 +354,6 @@ function TodayTab({ watch }) {
           value={workouts ? liftCount(workouts, today) : NA}
           note={workouts && 'Last week: ' + liftCount(workouts, today, true)}
         />
-        <Tile name="Weight" {...weightTile(watch.data, today)} />
       </div>
       <div className="fd-pair">
         <section className="fd-card">
