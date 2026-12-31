@@ -623,6 +623,15 @@ function workoutHeart(sessions, watch){
   });
 }
 
+// Minutes of recorded workouts on each day: { 'YYYY-MM-DD': minutes }. watch =
+// [{ date, min }]. A day with no recorded length is left out. This is not the
+// watch's Exercise ring, which also counts brisk movement outside workouts.
+function workoutWatchMinutes(watch){
+  var out = {};
+  (watch || []).forEach(function(w){ if(w && w.date && w.min > 0) out[w.date] = (out[w.date] || 0) + w.min; });
+  return out;
+}
+
 // The Monday of the week holding today, or of the week that many weeks earlier.
 function _woMonday(today, weeksBack){
   var p = today.split('-'), d = new Date(+p[0], +p[1]-1, +p[2]);
@@ -1162,7 +1171,7 @@ function reconcileLifetimeCounter(inMemory, loadedValue, arrayFloor){
 // there; under Node's CommonJS loader it exposes the pure functions for
 // test/sync-merge.test.mjs.
 if(typeof module!=='undefined' && module.exports){
-  module.exports = { workoutHistoryImportable, workoutHistoryFromLog, mergeWorkoutHistory, sameWorkoutHistory, workoutHistoryCount, workoutSessions, workoutSummary, workoutLiftDays, workoutDayStrip, workoutHeart, workoutWatchMatch, workoutCoachWeek, workoutDayPlan, workoutWeekOf, workoutDayChange, workoutPlanSets, workoutAddedSets, workoutCoach, workoutTrends, workoutLifts, workoutTarget, workoutTargetText, workoutNext, workoutWatchCards, workoutCardio, workoutIntervals, mergeWorkoutLog,_syncItemTime, mergeById, mergeTombstones, _dropTombstoned, mergeProjects, reconcileSync, reconcileLifetimeCounter, mergeDeviceHeartbeats, DEVICE_HEARTBEAT_MAX, SYNC_ACTIVE_ARRAYS, SYNC_UNION_ARRAYS,
+  module.exports = { workoutHistoryImportable, workoutHistoryFromLog, mergeWorkoutHistory, sameWorkoutHistory, workoutHistoryCount, workoutSessions, workoutSummary, workoutLiftDays, workoutDayStrip, workoutHeart, workoutWatchMatch, workoutWatchMinutes, workoutCoachWeek, workoutDayPlan, workoutWeekOf, workoutDayChange, workoutPlanSets, workoutAddedSets, workoutCoach, workoutTrends, workoutLifts, workoutTarget, workoutTargetText, workoutNext, workoutWatchCards, workoutCardio, workoutIntervals, mergeWorkoutLog,_syncItemTime, mergeById, mergeTombstones, _dropTombstoned, mergeProjects, reconcileSync, reconcileLifetimeCounter, mergeDeviceHeartbeats, DEVICE_HEARTBEAT_MAX, SYNC_ACTIVE_ARRAYS, SYNC_UNION_ARRAYS,
                      mergeTombstoneFloor, isStaleForFloor, SYNC_VERSION, TOMBSTONE_STALE_MARGIN_MS,
                      pruneAllowed, pruneTombstones, TOMBSTONE_MAX_AGE_MS, DEVICE_IGNORE_STALE_DAYS };
 }

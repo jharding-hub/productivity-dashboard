@@ -2739,6 +2739,13 @@ test('panels: a new one starts hidden, and an older build cannot hide it again',
   });
 }
 
+test('workout minutes: a day adds up its recorded workouts, and a missing length adds nothing', () => {
+  const { workoutWatchMinutes } = require('../public/sync-merge.js');
+  assert.deepEqual(workoutWatchMinutes([{ date: '2026-01-05', min: 30 }, { date: '2026-01-05', min: 15 }, { date: '2026-01-06', min: null },
+    { date: '2026-01-07', min: 40 }, { min: 5 }, null]), { '2026-01-05': 45, '2026-01-07': 40 });
+  assert.deepEqual(workoutWatchMinutes(null), {});
+});
+
 // Day choices (docs/plans/fitness-dashboard.md, "Day choices"). 2026-01-05 is a Monday.
 {
   const { workoutDayPlan, workoutWeekOf, workoutDayChange, workoutLifts } = require('../public/sync-merge.js');

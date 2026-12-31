@@ -297,6 +297,12 @@ dashboard's Today view, shown while the Personal Wellness panel is switched on.
 Joe took the HRV and Weight boxes off the Today tab. HRV is still on Patterns, Next 2
 weeks and the dashboard's Workout card. The weigh-in still sets the protein target.
 
+## Workout minutes on Patterns (2026-12-31)
+The last row of the 10-day table: the length of the workouts the watch recorded each day,
+added up (`workoutWatchMinutes`). It has no color because there is no rule for it. Joe
+asked for the watch's Exercise ring. athletedata has no field for it, and the iPhone app
+may not read Apple Health (the privacy documents say so), so Joe chose this instead.
+
 ## Day choices (2026-12-31)
 Joe wanted to swap days by how their body feels, not by a schedule. The standard week in
 `WO_DAYS` (Mon, Wed, Fri Weights; Tue, Thu, Sat Movement; Sun Rest day) is a suggestion.

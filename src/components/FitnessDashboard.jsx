@@ -763,12 +763,22 @@ function LiftsHeadline({ lifts }) {
 const DAY_COUNT = 10;
 const DAY_KIND = { lift: 'Lift', cardio: 'Cardio', recovery: 'Movement' };
 // Watch rows: name, unit, field, how a value reads in its box, and its status
-// (the same rules as the Today boxes).
+// (the same rules as the Today boxes). Workout minutes have no rule, so no status.
 const WATCH_LANES = [
   ['Steps', 'Thousands', 'steps', v => (v / 1000).toFixed(1), v => rate('steps', v)],
   ['Resting heart rate', 'Beats a minute', 'restingHr', String, (v, others) => rate('usual', v, others, true)],
   ['HRV', 'Milliseconds', 'hrv', String, (v, others) => rate('usual', v, others, false)],
+  ['Workout minutes', 'Recorded by your watch', 'workoutMin', String, () => ''],
 ];
+
+// One row's numbers by date, or null while they aren't loaded.
+function laneByDate(data, field) {
+  if (field === 'workoutMin') {
+    // An older cached sync-merge.js can lack workoutWatchMinutes.
+    return data && data.workouts && window.workoutWatchMinutes ? window.workoutWatchMinutes(data.workouts) : null;
+  }
+  return data && data.days ? Object.fromEntries(data.days.map(d => [d.date, d[field]])) : null;
+}
 
 // The last ten days. history is null until this account's workouts are loaded.
 function DayStrip({ today, watch }) {
@@ -779,7 +789,6 @@ function DayStrip({ today, watch }) {
   }, []);
   const days = window.workoutDayStrip(window._woHist, today, DAY_COUNT);
   const month = { month: 'long', day: 'numeric' };
-  const byDate = watch.data && watch.data.days && Object.fromEntries(watch.data.days.map(d => [d.date, d]));
   return (
     <section className="fd-card">
       <h3 className="fd-card-title">{dayLabel(days[0].date, month) + ' to ' + dayLabel(today, month)}</h3>
@@ -797,6 +806,7 @@ function DayStrip({ today, watch }) {
               {days.map(d => <td key={d.date} className={d.type ? 'is-on ' + dayClass(d.type) : undefined}>{DAY_KIND[d.type]}</td>)}
             </tr>
             {WATCH_LANES.map(([name, unit, field, text, status]) => {
+              const byDate = laneByDate(watch.data, field);
               if (!byDate) {
                 return (
                   <tr key={name}>
@@ -805,13 +815,13 @@ function DayStrip({ today, watch }) {
                   </tr>
                 );
               }
-              const values = days.map(d => (byDate[d.date] ? byDate[d.date][field] : null));
+              const values = days.map(d => byDate[d.date] ?? null);
               const top = Math.max(...values);
               return (
                 <tr key={name} className="fd-lane">
                   <th scope="row">{name}<div className="fd-note">{unit}</div></th>
                   {values.map((v, i) => {
-                    const st = v === null ? '' : status(v, readingsBut(watch.data.days, field, days[i].date));
+                    const st = v === null ? '' : status(v, readingsBut(watch.data.days || [], field, days[i].date));
                     return (
                       <td key={days[i].date}>
                         {v === null ? <div className="fd-lane-none">None</div> : (
