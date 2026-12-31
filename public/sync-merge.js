@@ -376,6 +376,17 @@ function mergeWorkoutTargets(local, cloud){
   return _mergeWorkoutTaps(local, cloud, function(a, b){ return rank(a) > rank(b); });
 }
 
+// ── Day choices (docs/plans/fitness-dashboard.md, "Day choices", 2026-12-31) ─
+// workoutDays = { 'YYYY-MM-DD': { t, p, u } }: what the user made of that day.
+//   t = 'lift' (Weights), 'walk' (Movement) or 'rest'
+//   p = which lifting workout, 0 to 2. On a walk or rest day it is the workout that
+//       was taken off that day, so what was accepted for it can follow it, or null.
+// A date with no entry follows WO_DAYS. Same rules as workoutAdds.
+function mergeWorkoutDays(local, cloud){
+  var rank = function(d){ return (d.t || '') + '|' + d.p; };
+  return _mergeWorkoutTaps(local, cloud, function(a, b){ return rank(a) > rank(b); });
+}
+
 // ── Workout history (docs/plans/workout-tool.md, step 3c, 2026-12-27) ─────
 // workoutLog keeps two sessions per exercise. Every session is ALSO kept in its
 // own Firestore doc, users/{uid}/data/workoutHistory:
@@ -631,6 +642,54 @@ function workoutCoachWeek(today, weeks){
   });
 }
 
+// What is planned on a date: { type, prog, off }. prog = the lifting workout (0 to 2),
+// or null on other days. off = the one taken off that day, or null.
+// choices = workoutDays (see mergeWorkoutDays), week = WO_DAYS, Monday first.
+function workoutDayPlan(choices, date, week){
+  var c = (choices || {})[date] || {}, p = c.p === 0 || c.p === 1 || c.p === 2 ? c.p : null;
+  if(c.t === 'lift' && p !== null) return { type: 'lift', prog: p, off: null };
+  if(c.t === 'walk' || c.t === 'rest') return { type: c.t, prog: null, off: p };
+  var q = date.split('-'), d = week[(new Date(+q[0], +q[1]-1, +q[2]).getDay() + 6) % 7];
+  return { type: d.type, prog: d.type === 'lift' ? d.prog : null, off: null };
+}
+// The seven dates, Monday first, of the week holding a date.
+function workoutWeekOf(date){
+  var m = _woMonday(date, 0).split('-');
+  return [0,1,2,3,4,5,6].map(function(i){
+    var d = new Date(+m[0], +m[1]-1, +m[2] + i);
+    return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  });
+}
+// What changes when the user makes a date Weights, Movement or a rest day:
+//   { set: { date: { t, p } }, moves: [{ prog, from, to }] }
+// moves = the workouts that changed days, so what was accepted for them can follow.
+// done = { date: true } for days with a finished lifting workout.
+//   Weights: if another day that week has this workout and it isn't done, the two
+//     days trade. A day already past never gets a workout, it becomes a rest day.
+//   Movement or rest: the workout comes off that day. No other day changes.
+function workoutDayChange(choices, week, date, type, prog, done, today){
+  var plan = function(d){ return workoutDayPlan(choices, d, week); };
+  var now = plan(date), set = {}, moves = [];
+  if(type !== 'lift'){
+    if(now.type !== type) set[date] = { t: type, p: now.type === 'lift' ? now.prog : now.off };
+    return { set: set, moves: moves };
+  }
+  if(now.type === 'lift' && now.prog === prog) return { set: set, moves: moves };
+  set[date] = { t: 'lift', p: prog };
+  var others = workoutWeekOf(date).filter(function(d){ return d !== date; });
+  var from = others.filter(function(d){ return !done[d] && plan(d).prog === prog; })[0];
+  // Not planned anywhere: the day it was taken off, if there is one.
+  var other = from || others.filter(function(d){ return plan(d).off === prog; })[0];
+  if(!other) return { set: set, moves: moves };
+  // What this day gives in return. A finished workout stays where it was done.
+  var gives = now.type !== 'lift' ? now.off : done[date] ? null : now.prog;
+  if(gives === prog) gives = null;
+  set[other] = { t: !from ? plan(other).type : now.type !== 'lift' ? now.type : gives === null || other < today ? 'rest' : 'lift', p: gives };
+  moves.push({ prog: prog, from: other, to: date });
+  if(gives !== null) moves.push({ prog: gives, from: date, to: other });
+  return { set: set, moves: moves };
+}
+
 // Planned sets per muscle, most first: [{ name, sets }]. exercises = the week's
 // program slots ({ id, sets:'3×8 each' }). muscles = { name: [exercise ids] }, where
 // '' holds the ones that aren't counted. "Each side" is still one set.
@@ -794,7 +853,9 @@ function _woSetCompare(a, b, help){
 //   allSets (r = how many) | heavier (to w; kettlebells: w null, one bell up) |
 //   lessHelp (to w) | harder (no weight to add) | longer (a hold)
 var WO_BIG_STEP = ['goblet_squat', 'box_squat', 'leg_press', 'trap_bar_dl', 'db_deadlift', 'rdl'];   // 10 lb, the rest 5
-function workoutLifts(history, today, days, kinds, equip){
+// planOn(date) = the exercises planned on that date, to find the slot a session was
+// logged in when days were swapped. Left out: the weekday decides.
+function workoutLifts(history, today, days, kinds, equip, planOn){
   var todayDone = workoutSessions({ workouts: history && history.workouts })
     .some(function(w){ return w.type === 'lift' && w.date === today; });
   var last = Object.create(null);
@@ -807,7 +868,7 @@ function workoutLifts(history, today, days, kinds, equip){
   });
   var order = { short: 0, track: 1, ready: 2 };
   return Object.keys(last).map(function(ex){
-    var rec = last[ex], kind = kinds[ex], slot = _woSlotFor(days, ex, rec.date);
+    var rec = last[ex], kind = kinds[ex], slot = _woSlotFor(days, ex, rec.date, planOn);
     var row = { ex: ex, eq: slot ? equip(ex, ex, slot.eq) : equip(ex), date: rec.date, help: !!kind.help, timed: !!kind.timed,
                 sets: _woDoneSets(rec.sets), range: slot ? _woRange(slot.sets) : null, status: null, step: null };
     if(!row.range) return row;
@@ -917,7 +978,9 @@ function _woDoneSets(sets){
     .map(function(s){ return { w: s.w === '' || s.w == null || isNaN(+s.w) ? null : +s.w, r: +s.r }; });
 }
 // The plan's slot for an exercise. When two days have it, the one it was done on.
-function _woSlotFor(days, ex, date){
+function _woSlotFor(days, ex, date, planOn){
+  var on = planOn && planOn(date).filter(function(e){ return e.id === ex; })[0];
+  if(on) return on;
   var p = date.split('-'), at = (new Date(+p[0], +p[1] - 1, +p[2]).getDay() + 6) % 7, first = null, same = null;
   days.forEach(function(d, i){
     d.exercises.forEach(function(e){
@@ -1015,6 +1078,7 @@ function reconcileSync(local, cloud, opts){
   }
   if(local.workoutAdds || cloud.workoutAdds) out.workoutAdds = mergeWorkoutAdds(local.workoutAdds, cloud.workoutAdds);
   if(local.workoutTargets || cloud.workoutTargets) out.workoutTargets = mergeWorkoutTargets(local.workoutTargets, cloud.workoutTargets);
+  if(local.workoutDays || cloud.workoutDays) out.workoutDays = mergeWorkoutDays(local.workoutDays, cloud.workoutDays);
   // Prune LAST: the arrays above were filtered with the full map, so an item
   // whose tombstone is past the window is still removed in the same merge
   // that forgets the tombstone.
@@ -1098,7 +1162,7 @@ function reconcileLifetimeCounter(inMemory, loadedValue, arrayFloor){
 // there; under Node's CommonJS loader it exposes the pure functions for
 // test/sync-merge.test.mjs.
 if(typeof module!=='undefined' && module.exports){
-  module.exports = { workoutHistoryImportable, workoutHistoryFromLog, mergeWorkoutHistory, sameWorkoutHistory, workoutHistoryCount, workoutSessions, workoutSummary, workoutLiftDays, workoutDayStrip, workoutHeart, workoutWatchMatch, workoutCoachWeek, workoutPlanSets, workoutAddedSets, workoutCoach, workoutTrends, workoutLifts, workoutTarget, workoutTargetText, workoutNext, workoutWatchCards, workoutCardio, workoutIntervals, mergeWorkoutLog,_syncItemTime, mergeById, mergeTombstones, _dropTombstoned, mergeProjects, reconcileSync, reconcileLifetimeCounter, mergeDeviceHeartbeats, DEVICE_HEARTBEAT_MAX, SYNC_ACTIVE_ARRAYS, SYNC_UNION_ARRAYS,
+  module.exports = { workoutHistoryImportable, workoutHistoryFromLog, mergeWorkoutHistory, sameWorkoutHistory, workoutHistoryCount, workoutSessions, workoutSummary, workoutLiftDays, workoutDayStrip, workoutHeart, workoutWatchMatch, workoutCoachWeek, workoutDayPlan, workoutWeekOf, workoutDayChange, workoutPlanSets, workoutAddedSets, workoutCoach, workoutTrends, workoutLifts, workoutTarget, workoutTargetText, workoutNext, workoutWatchCards, workoutCardio, workoutIntervals, mergeWorkoutLog,_syncItemTime, mergeById, mergeTombstones, _dropTombstoned, mergeProjects, reconcileSync, reconcileLifetimeCounter, mergeDeviceHeartbeats, DEVICE_HEARTBEAT_MAX, SYNC_ACTIVE_ARRAYS, SYNC_UNION_ARRAYS,
                      mergeTombstoneFloor, isStaleForFloor, SYNC_VERSION, TOMBSTONE_STALE_MARGIN_MS,
                      pruneAllowed, pruneTombstones, TOMBSTONE_MAX_AGE_MS, DEVICE_IGNORE_STALE_DAYS };
 }

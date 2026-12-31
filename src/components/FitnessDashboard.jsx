@@ -6,7 +6,6 @@ import { connectWatch, useWatchData } from '../watchData';
 // public/sync-merge.js, so the page and the panel read workouts the same way.
 
 const NA = 'n/a';
-const LIFT_DAYS = 3;   // lifting days a week in WO_DAYS
 const SET_TARGET = 10; // sets a week for each muscle
 const ENERGY = { high: 'High', good: 'Good', low: 'Low', crashed: 'Crash' };   // as in EnergyMoodModal
 
@@ -27,16 +26,44 @@ function dayLabel(ymd, opts = { weekday: 'short', month: 'short', day: 'numeric'
   return new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString(undefined, opts);
 }
 
-// One planned day by its place in WO_DAYS (0 = Monday), named for the style
-// chosen on the Workout screen: { type, name, exercises }.
-function plannedDay(index) {
-  const day = window.WO_DAYS[index];
-  if (day.type === 'walk') return { type: 'walk', name: 'Active recovery', exercises: [] };
+// What is planned on a date (YYYY-MM-DD), with the user's own choice for that day,
+// named for the style chosen on the Workout screen: { type, name, exercises }.
+function plannedDay(date) {
+  // An older cached legacy.js can lack _woDayPlan.
+  return dayPlan(window._woDayPlan ? window._woDayPlan(date) : window.WO_DAYS[dayIndex(date)]);
+}
+// day = { type, prog }
+function dayPlan(day) {
+  if (day.type === 'walk') return { type: 'walk', name: 'Movement', exercises: [] };
   if (day.type !== 'lift') return { type: 'rest', name: 'Rest day', exercises: [] };
   const chosen = (window.state.workoutTracks || {})['ABC'[day.prog]];
   const track = window.WO_TRACKS[chosen] || window.WO_TRACKS.primary;
   const program = track.program[day.prog];
   return { type: 'lift', name: program.name.replace(/ \(.*\)$/, ''), exercises: program.exercises };
+}
+
+// Every lift of a week's plan. The standard week comes last, so a workout taken off
+// this week still has its rep ranges.
+const liftPlan = days => days.concat(window.WO_DAYS.map(dayPlan));
+
+// The date a number of days after another.
+function addDays(ymd, n) {
+  const p = ymd.split('-');
+  return window._woLocalDayKey(new Date(+p[0], +p[1] - 1, +p[2] + n));
+}
+
+// Lifting days planned from one date up to, not including, another.
+function liftDays(from, to) {
+  let n = 0;
+  for (let d = from; d < to; d = addDays(d, 1)) if (plannedDay(d).type === 'lift') n++;
+  return n;
+}
+
+// "1 of 3" for this week, or for the one before: lifting days done, of those planned.
+function liftCount(workouts, today, last) {
+  const monday = addDays(today, -dayIndex(today) - (last ? 7 : 0));
+  const done = last ? workouts.days.last : workouts.days.week;
+  return done + ' of ' + Math.max(done, liftDays(monday, addDays(monday, 7)));
 }
 
 // Today's place in WO_DAYS (0 = Monday).
@@ -56,7 +83,7 @@ function readPlan(today, sessions) {
   if (!window.WO_DAYS || !window.WO_TRACKS || !window.state) return null;
   const index = dayIndex(today);
   const next = (index + 1) % 7;
-  const now = plannedDay(index), then = plannedDay(next);
+  const now = plannedDay(today), then = plannedDay(addDays(today, 1));
   const done = now.type === 'lift' ? liftDone(sessions, today) : now.type === 'walk' && sessions.some(w => w.date === today && w.type !== 'lift');
   const first = now.type === 'rest' ? 'Rest day.' : now.name + (done ? ' done.' : ' today.');
   const open = now.type !== 'rest' && !done ? { index, text: "See today's workout" }
@@ -71,7 +98,7 @@ function openWorkout(index) {
 
 function sessionName(w) {
   if (w.type === 'lift') return 'lifting';
-  if (w.type === 'recovery') return 'active recovery';
+  if (w.type === 'recovery') return 'movement';
   return w.name.replace(/^Cardio: /, '').toLowerCase() || 'cardio';
 }
 
@@ -275,7 +302,7 @@ function todayStatus(days, today, workouts, energy) {
     const last = days && days.filter(d => d[field] !== null).pop();
     return last ? rate('usual', last[field], readingsBut(days, field, last.date), lowerIsBetter) : '';
   };
-  const due = (window.WO_DAYS || []).slice(0, dayIndex(today)).filter(d => d.type === 'lift').length;
+  const due = window.WO_DAYS ? liftDays(addDays(today, -dayIndex(today)), today) : 0;
   return {
     sleep: rate('sleep', now.sleepMin),
     hrv: usual('hrv', false),
@@ -331,8 +358,8 @@ function TodayTab({ watch }) {
         <Tile
           status={st.week}
           name="Lifting workouts this week"
-          value={workouts ? workouts.days.week + ' of ' + LIFT_DAYS : NA}
-          note={workouts && 'Last week: ' + workouts.days.last + ' of ' + LIFT_DAYS}
+          value={workouts ? liftCount(workouts, today) : NA}
+          note={workouts && 'Last week: ' + liftCount(workouts, today, true)}
         />
         <Tile name="Weight" {...weightTile(watch.data, today)} />
       </div>
@@ -569,7 +596,7 @@ function WeekTab({ refresh }) {
   const dates = window.workoutCoachWeek(today);
   const workouts = readWorkouts(today);
   const sessions = workouts ? workouts.sessions : [];
-  const days = dates.map((date, i) => ({ date, done: liftDone(sessions, date), ...plannedDay(i) }));
+  const days = dates.map(date => ({ date, done: liftDone(sessions, date), ...plannedDay(date) }));
   const { muscles, tags, ideas } = window.workoutCoach(days, window.WO_MUSCLES, window.state.workoutAdds, today, SET_TARGET);
   const exName = id => window.WO_EXERCISES[id].name;
   // Rated on the number its row shows: the plan's sets plus any added.
@@ -742,7 +769,7 @@ function LiftsHeadline({ lifts }) {
 }
 
 const DAY_COUNT = 10;
-const DAY_KIND = { lift: 'Lift', cardio: 'Cardio', recovery: 'Recovery' };
+const DAY_KIND = { lift: 'Lift', cardio: 'Cardio', recovery: 'Movement' };
 // Watch rows: name, unit, field, how a value reads in its box, and its status
 // (the same rules as the Today boxes).
 const WATCH_LANES = [
@@ -820,8 +847,9 @@ function PatternsTab({ watch }) {
     && typeof window.workoutLifts === 'function' && typeof window._woEquip === 'function';
   const today = ready && window._woLocalDayKey();
   const loaded = ready && readWorkouts(today);
-  const days = ready ? window.WO_DAYS.map((_, i) => plannedDay(i)) : [];
-  const lifts = loaded ? window.workoutLifts(window._woHist, today, days, window.WO_EXERCISES, window._woEquip) : [];
+  const days = ready ? liftPlan(window.workoutCoachWeek(today).map(plannedDay)) : [];
+  const lifts = loaded
+    ? window.workoutLifts(window._woHist, today, days, window.WO_EXERCISES, window._woEquip, d => plannedDay(d).exercises) : [];
   const planned = ex => days.some(d => d.exercises.some(e => e.id === ex));
 
   return (
@@ -1067,8 +1095,9 @@ function NextTab({ refresh, watch }) {
   if (!workouts) return <p className="fit-empty">Your next 2 weeks will show here. Reload the page if they don&apos;t.</p>;
 
   const dates = window.workoutCoachWeek(today, 2);
-  const days = dates.map((date, i) => ({ date, done: liftDone(workouts.sessions, date), ...plannedDay(i % 7) }));
-  const lifts = window.workoutLifts(window._woHist, today, days.slice(0, 7), window.WO_EXERCISES, window._woEquip);
+  const days = dates.map(date => ({ date, done: liftDone(workouts.sessions, date), ...plannedDay(date) }));
+  const lifts = window.workoutLifts(
+    window._woHist, today, liftPlan(days.slice(0, 7)), window.WO_EXERCISES, window._woEquip, d => plannedDay(d).exercises);
   const { tags, cards } = window.workoutNext(
     days, lifts, window.WO_MUSCLES, window.state.workoutTargets, window.state.workoutAdds, today, SET_TARGET);
   // An older cached sync-merge.js or legacy.js can lack these.
@@ -1210,7 +1239,7 @@ export function TodayWorkoutCard() {
           {days && <Tile name="Sleep" status={st.sleep} {...todayTile(days, 'sleepMin', hours, today, 'Last night')} />}
           {days && <Tile name="HRV" status={st.hrv} {...latest('hrv', 'ms')} />}
           {days && <Tile name="Resting heart rate" status={st.restingHr} {...latest('restingHr', 'bpm')} />}
-          <Tile name="Lifting this week" status={st.week} value={workouts ? workouts.days.week + ' of ' + LIFT_DAYS : NA} />
+          <Tile name="Lifting this week" status={st.week} value={workouts ? liftCount(workouts, today) : NA} />
         </div>
         <div className="tw-actions">
           {plan.open && (

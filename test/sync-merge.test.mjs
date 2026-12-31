@@ -2738,3 +2738,121 @@ test('panels: a new one starts hidden, and an older build cannot hide it again',
     }
   });
 }
+
+// Day choices (docs/plans/fitness-dashboard.md, "Day choices"). 2026-01-05 is a Monday.
+{
+  const { workoutDayPlan, workoutWeekOf, workoutDayChange, workoutLifts } = require('../public/sync-merge.js');
+  const src = readFileSync(new URL('../public/legacy.js', import.meta.url), 'utf8');
+  const WEEK = new Function(src.match(/^var WO_DAYS=[\s\S]*?^\];/m)[0] + ';return WO_DAYS;')();
+  const [MON, TUE, WED, THU, FRI, SAT, SUN] = ['05', '06', '07', '08', '09', '10', '11'].map(d => '2026-01-' + d);
+  const A = 0, B = 1, C = 2;
+  // Applies a change and returns the week in short: 'A walk B walk C walk rest'.
+  const apply = (days, date, type, prog, done = {}, today = MON) => {
+    const c = workoutDayChange(days, WEEK, date, type, prog, done, today);
+    return { days: { ...days, ...c.set }, moves: c.moves, set: c.set };
+  };
+  const week = (days, date = MON) => workoutWeekOf(date).map(d => { const p = workoutDayPlan(days, d, WEEK); return p.type === 'lift' ? 'ABC'[p.prog] : p.type; }).join(' ');
+
+  test('day choices 1: the standard week, and a week starts on Monday', () => {
+    assert.equal(week({}), 'A walk B walk C walk rest');
+    assert.equal(week(undefined), 'A walk B walk C walk rest');
+    assert.deepEqual(workoutWeekOf(SUN), [MON, TUE, WED, THU, FRI, SAT, SUN]);
+    assert.equal(workoutWeekOf('2026-03-10')[0], '2026-03-09', 'across the clock change');
+    assert.equal(week({ [TUE]: { t: 'lift', p: 7 }, [WED]: null, [THU]: { t: 'x' } }), 'A walk B walk C walk rest', 'bad entries are ignored');
+  });
+
+  test('day choices 2: movement and rest swap freely and touch no other day', () => {
+    const r = apply({}, TUE, 'rest');
+    assert.equal(week(r.days), 'A rest B walk C walk rest');
+    assert.equal(week(r.days, '2026-01-12'), 'A walk B walk C walk rest', 'next week is untouched');
+    assert.equal(week(apply(r.days, TUE, 'walk').days), 'A walk B walk C walk rest');
+    assert.deepEqual(apply({}, SUN, 'rest').set, {}, 'the same choice saves nothing');
+  });
+
+  test('day choices 3: lifting on an off day trades with the day that had it', () => {
+    const r = apply({}, THU, 'lift', B, { [MON]: true }, THU);
+    assert.equal(week(r.days), 'A walk walk B C walk rest');
+    assert.deepEqual(r.moves, [{ prog: B, from: WED, to: THU }]);
+    assert.equal(week(apply({}, SUN, 'lift', C, {}, SUN).days), 'A walk B walk rest walk C');
+  });
+
+  test('day choices 4: two lifting days trade, but nothing is put on a day already past', () => {
+    const r = apply({}, WED, 'lift', C, { [MON]: true }, WED);
+    assert.equal(week(r.days), 'A walk C walk B walk rest');
+    assert.deepEqual(r.moves, [{ prog: C, from: FRI, to: WED }, { prog: B, from: WED, to: FRI }]);
+    assert.equal(week(apply({}, FRI, 'lift', B, { [MON]: true }, FRI).days), 'A walk rest walk B walk rest');
+  });
+
+  test('day choices 5: a finished workout stays on its day', () => {
+    const again = apply({}, TUE, 'lift', A, { [MON]: true }, TUE);
+    assert.equal(week(again.days), 'A A B walk C walk rest');
+    assert.deepEqual(again.moves, []);
+    // A second workout on a day whose own is done: the done one isn't handed over.
+    assert.equal(week(apply({}, MON, 'lift', B, { [MON]: true }, MON).days), 'B walk rest walk C walk rest');
+  });
+
+  test('day choices 6: resting takes the workout off, and it can be picked on another day', () => {
+    const off = apply({}, WED, 'rest', undefined, {}, WED);
+    assert.equal(week(off.days), 'A walk rest walk C walk rest');
+    assert.equal(week(apply(off.days, WED, 'walk').days), 'A walk walk walk C walk rest');
+    const later = apply(off.days, SAT, 'lift', B, {}, SAT);
+    assert.equal(week(later.days), 'A walk rest walk C B rest');
+    assert.deepEqual(later.moves, [{ prog: B, from: WED, to: SAT }]);
+    assert.equal(workoutDayPlan(later.days, WED, WEEK).off, null, 'it can only follow once');
+    assert.equal(week(apply(off.days, WED, 'lift', B, {}, WED).days), 'A walk B walk C walk rest', 'or put back');
+  });
+
+  test('day choices 7: every sequence of taps keeps each unfinished workout at most once', () => {
+    const dates = workoutWeekOf(MON), taps = [['walk'], ['rest'], ['lift', A], ['lift', B], ['lift', C]];
+    let days = {}, seed = 7;
+    const pick = n => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
+    for (let i = 0; i < 2000; i++) {
+      const [type, prog] = taps[pick(5)], date = dates[pick(7)];
+      days = apply(days, date, type, prog, {}, dates[pick(7)]).days;
+      const plan = workoutDayPlan(days, date, WEEK);
+      assert.deepEqual([plan.type, plan.prog], [type, prog === undefined ? null : prog]);
+      const all = week(days).split(' ').filter(x => x.length === 1);
+      assert.equal(new Set(all).size, all.length, week(days));
+    }
+  });
+
+  test('day choices 8: sync keeps both devices\' choices, and the newer tap wins', () => {
+    const m = (a, b) => reconcileSync({ workoutDays: a }, { workoutDays: b }).workoutDays;
+    const both = (a, b, want) => { assert.deepEqual(m(a, b), want); assert.deepEqual(m(b, a), want); };
+    const rest = { t: 'rest', p: B, u: 10 }, walk = { t: 'walk', p: B, u: 20 };
+    both({ [WED]: rest }, { [THU]: walk }, { [WED]: rest, [THU]: walk });
+    both({ [WED]: rest }, { [WED]: walk }, { [WED]: walk });
+    both({ [WED]: rest }, { [WED]: { ...walk, u: 10 } }, { [WED]: { ...walk, u: 10 } });
+    both({ [WED]: rest }, undefined, { [WED]: rest });
+    assert.ok(!('workoutDays' in reconcileSync({}, {})), 'none, no key');
+  });
+
+  // The REAL picker code from legacy.js.
+  const grab = n => { const f = src.match(new RegExp('^function ' + n + '\\([\\s\\S]*?^\\}', 'm')); assert.ok(f, n + ' found'); return f[0]; };
+  const device = (state, now) => new Function('state', 'save', 'Date', 'WO_TRACKS', grab('_woProgram') + grab('_woSaveDays') + ';return _woSaveDays;')(
+    state, () => { state.saves = (state.saves || 0) + 1; }, { now: () => now },
+    { primary: { program: [{ exercises: [{ id: 'squat' }] }, { exercises: [{ id: 'row' }, { id: 'plank' }] }, { exercises: [{ id: 'press' }, { id: 'plank' }] }] } });
+
+  test('day choices 9: added sets and accepted weights follow a workout that trades days', () => {
+    const state = {
+      workoutAdds: { [WED + '|row']: { n: 2, u: 9000 }, [WED + '|plank']: { n: 1, u: 1 }, [FRI + '|plank']: { n: 3, u: 1 }, [MON + '|squat']: { n: 1, u: 1 } },
+      workoutTargets: { [WED + '|row']: { do: 'heavier', w: 60, u: 1 } } };
+    device(state, 5000)(apply({}, WED, 'lift', C, {}, WED));
+    assert.deepEqual(state.workoutDays, { [WED]: { t: 'lift', p: C, u: 5000 }, [FRI]: { t: 'lift', p: B, u: 5000 } });
+    assert.deepEqual(state.workoutAdds, {
+      [WED + '|row']: { n: 0, u: 9001 }, [FRI + '|row']: { n: 2, u: 5000 },   // later than the tap it replaces
+      [WED + '|plank']: { n: 3, u: 5000 }, [FRI + '|plank']: { n: 1, u: 5000 }, [MON + '|squat']: { n: 1, u: 1 } });
+    assert.deepEqual(state.workoutTargets, { [WED + '|row']: { do: '', w: null, u: 5000 }, [FRI + '|row']: { do: 'heavier', w: 60, u: 5000 } });
+    assert.equal(state.saves, 1);
+  });
+
+  test('day choices 10: a lift done on a swapped day keeps the rep range of its own workout', () => {
+    const slot = sets => [{ id: 'press', sets }];
+    const days = [slot('3×5–6'), [], [], [], slot('3×12–15'), [], []].map(exercises => ({ exercises }));
+    const h = { workouts: [], items: [{ ex: 'press', date: SAT, sets: [{ w: '50', r: '13' }, { w: '50', r: '13' }, { w: '50', r: '13' }] }] };
+    const run = planOn => workoutLifts(h, '2026-01-20', days, { press: {} }, () => 'Barbell', planOn)[0].range;
+    assert.equal(run().hi, 6, 'by weekday alone it falls back to the first');
+    assert.equal(run(d => (d === SAT ? slot('3×12–15') : [])).hi, 15);
+    assert.equal(run(() => []).hi, 6);
+  });
+}

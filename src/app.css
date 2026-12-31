@@ -3273,6 +3273,17 @@ body:has(#loginGate:not(.hidden)) :is(#statusBar,#mobileTabBar,#axis-assistant-r
 .wo-track-icon{font-size:calc(18px * var(--type-scale,1));line-height:1;}
 .wo-track-name{font-size:calc(11px * var(--type-scale,1));font-weight:700;color:var(--text);letter-spacing:0.2px;}
 .wo-track-btn.active .wo-track-name{color:#5be8ff;}
+/* Weights, Movement or Rest day. The chosen one has its day color (.color-bar). */
+.wo-daytype{margin-bottom:14px;}
+.wo-daytype-buttons{display:flex;gap:8px;}
+.wo-daytype-btn{flex:1;min-height:44px;justify-content:center;padding:6px 8px;border:1.5px solid var(--border);border-radius:var(--radius-sm);background:var(--surface-raised);color:var(--text);font-family:inherit;font-size:calc(14px * var(--type-scale,1));font-weight:700;cursor:pointer;-webkit-tap-highlight-color:transparent;}
+.wo-daytype-btn.color-bar{border-color:transparent;background:var(--bar);color:var(--bar-text);}
+.wo-daytype-ask{margin-top:12px;}
+.wo-daytype-list{display:flex;flex-direction:column;gap:6px;}
+.wo-daytype-workout{display:flex;flex-direction:column;gap:2px;min-height:44px;padding:8px 12px;border:1.5px solid var(--border);border-radius:var(--radius-sm);background:var(--surface);color:var(--text);font-family:inherit;font-size:calc(14px * var(--type-scale,1));font-weight:700;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent;}
+.wo-daytype-workout.active{border-color:var(--day-lift);}
+.wo-daytype-note{font-size:calc(12px * var(--type-scale,1));font-weight:500;color:var(--text-dim);}
+.wo-daytype-btn:focus-visible,.wo-daytype-workout:focus-visible{outline:2px solid var(--wo-accent);outline-offset:2px;}
 .wo-superset{background:var(--surface);border:1.5px solid var(--border);border-radius:var(--radius-sm);margin-bottom:10px;overflow:hidden;box-shadow:0 2px 6px rgba(0,0,0,0.12);}
 .wo-superset-header{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1.5px solid var(--border);background:var(--surface-raised);}
 .wo-superset-label{font-size:calc(11px * var(--type-scale,1));font-weight:700;text-transform:uppercase;letter-spacing:0.5px;}

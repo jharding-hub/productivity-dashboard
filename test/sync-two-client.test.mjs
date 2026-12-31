@@ -166,6 +166,18 @@ describe('two-client sync via the real Firestore emulator', () => {
     assert.deepEqual(final.workoutAdds, { [K]: { n: 0, u: 2000 }, [K2]: { n: 1, u: 2500 } });
   });
 
+  it('day choices: a change on one device survives a stale save from the other', async () => {
+    const A = deviceA(), B = deviceB(), D1 = '2026-01-05', D2 = '2026-01-07';
+    await writeState(A, { workoutDays: { [D1]: { t: 'rest', p: 0, u: 1000 } }, _updatedAt: 1000 });
+    const localB = await readState(B);
+    await writeState(A, { workoutDays: { [D1]: { t: 'lift', p: 0, u: 2000 } }, _updatedAt: 2000 });
+    localB.workoutDays[D2] = { t: 'walk', p: 1, u: 2500 };
+    localB._updatedAt = 2500;
+    await writeState(B, Object.assign({}, localB, reconcileSync(localB, await readState(B))));
+    const final = await readState(A);
+    assert.deepEqual(final.workoutDays, { [D1]: { t: 'lift', p: 0, u: 2000 }, [D2]: { t: 'walk', p: 1, u: 2500 } });
+  });
+
   it('accepted weights: a removal on one device survives a stale save from the other', async () => {
     const A = deviceA(), B = deviceB(), K = '2026-01-05|squat', K2 = '2026-01-07|row';
     await writeState(A, { workoutTargets: { [K]: { do: 'lighter', w: 45, u: 1000 } }, _updatedAt: 1000 });

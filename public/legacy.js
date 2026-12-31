@@ -14331,6 +14331,7 @@ function openWorkoutModal(){
   // breathwork / Settings / guided.
   document.body.classList.add('cp-immersive');
   _blurDashboard();
+  _woPicking=false;
   renderWorkout();
   updateCompletedWorkoutsCounter();
 }
@@ -14345,11 +14346,12 @@ function closeWorkoutModal(){
 // =======================================
 var WO_ACTIVE_DAY=null;
 
+// The standard week. Any date can be changed on the Workout screen (_woDayPlan).
 var WO_DAYS=[
   {label:'Monday',type:'lift',prog:0},
   {label:'Tuesday',type:'walk'},
   {label:'Wednesday',type:'lift',prog:1},
-  {label:'Thursday',type:'rest'},
+  {label:'Thursday',type:'walk'},
   {label:'Friday',type:'lift',prog:2},
   {label:'Saturday',type:'walk'},
   {label:'Sunday',type:'rest'}
@@ -15146,7 +15148,7 @@ var WO_PROGRAM_BODYWEIGHT=[
     ]
   },
   {
-    day:'C',name:'Full Body MetCon',
+    day:'C',name:'Full-Body Circuit',
     rationale:'Mixed-modality circuit. Builds work capacity that translates to occupational tasks (scene calls, patient transfers, long shifts). Impact moves swapped for knee-friendly equivalents -- controlled squat instead of a jump, weighted step-ups instead of a burpee warm-up.',
     exercises:[
       {id:'step_ups',eq:'Bodyweight',sets:'3×8–12 each',rest:'60 sec',note:'Warm-up set -- bodyweight or light DB, no jump'},
@@ -15234,20 +15236,114 @@ function renderWorkout(){
   var sel=document.getElementById('woDaySelect');
   if(sel){
     sel.innerHTML=WO_DAYS.map(function(d,i){
-      var typeLabel=d.type==='lift'?' -- Weights':d.type==='walk'?' -- Active Recovery':' -- Rest';
+      var typeLabel=' -- '+WO_DAY_TYPES[_woDayPlan(_woDateOf(i)).type][0];
       var star=i===todayIdx?' \u2605':'';
       return '<option value="'+i+'"'+(i===WO_ACTIVE_DAY?' selected':'')+'>'+d.label+typeLabel+star+'</option>';
     }).join('');
   }
-  var dayType=WO_DAYS[WO_ACTIVE_DAY].type;
-  var html='';
+  var dayType=_woDayPlan(_woShownDate()).type;
+  var html=_renderDayPicker(dayType);
   if(dayType==='lift') html+=_renderLiftDay();
   else if(dayType==='walk') html+=_renderWalkDay();
-  else html='<div class="wo-walk-card"><div class="wo-walk-icon">&#128564;</div><div class="wo-walk-title color-bar day-rest">Rest Day</div><div class="wo-walk-desc">Recovery is where the adaptation happens.<br>Sleep well, stay hydrated, eat protein.</div></div>';
+  else html+='<div class="wo-walk-card"><div class="wo-walk-icon">&#128564;</div><div class="wo-walk-title color-bar day-rest">Rest Day</div><div class="wo-walk-desc">Recovery is where the adaptation happens.<br>Sleep well, stay hydrated, eat protein.</div></div>';
   document.getElementById('woContent').innerHTML=html;
 }
 
-function woSetDay(idx){WO_ACTIVE_DAY=idx;renderWorkout();}
+function woSetDay(idx){WO_ACTIVE_DAY=idx;_woPicking=false;renderWorkout();}
+
+// -- Weights, Movement or Rest day (docs/plans/fitness-dashboard.md, "Day choices") --
+// The week is a suggestion. The user's own choice for one date is saved as
+//   state.workoutDays['YYYY-MM-DD'] = {t, p, u}, see mergeWorkoutDays (sync-merge.js)
+// Never delete a date: another device would bring the old choice back.
+// Key = type in WO_DAYS: [label, color class].
+var WO_DAY_TYPES={lift:['Weights','day-lift'],walk:['Movement','day-cardio'],rest:['Rest day','day-rest']};
+var _woPicking=false;   // the "Which workout?" list is open
+// What is planned on a date: {type, prog}.
+function _woDayPlan(date){
+  if(typeof workoutDayPlan==='function')return workoutDayPlan(state.workoutDays,date,WO_DAYS);
+  var p=date.split('-');   // older cached sync-merge.js
+  return WO_DAYS[(new Date(+p[0],+p[1]-1,+p[2]).getDay()+6)%7];
+}
+// One lifting workout in the style chosen for it. prog = 0 to 2 (A to C).
+function _woProgram(prog){
+  var track=WO_TRACKS[(state.workoutTracks||{})['ABC'[prog]]]||WO_TRACKS.primary;
+  return track.program[prog];
+}
+// Days with a finished lifting workout: {'YYYY-MM-DD':true}.
+function _woLiftedDays(){
+  var out={};
+  (state.completedWorkouts||[]).forEach(function(r){if(r&&r.type==='lift'&&r.date)out[r.date]=true;});
+  return out;
+}
+function _renderDayPicker(dayType){
+  if(typeof workoutDayChange!=='function')return '';   // older cached sync-merge.js
+  var date=_woShownDate(),name=WO_DAYS[WO_ACTIVE_DAY].label;
+  var html='<div class="wo-daytype"><div class="wo-track-label">'+name+' is</div>'
+    +'<div class="wo-daytype-buttons" role="group" aria-label="'+name+' is">'
+    +Object.keys(WO_DAY_TYPES).map(function(t){
+      var on=t===dayType;
+      return '<button type="button" class="wo-daytype-btn'+(on?' color-bar '+WO_DAY_TYPES[t][1]:'')+'" aria-pressed="'+on+'"'
+        +(t==='lift'?' aria-expanded="'+_woPicking+'"':'')+' onclick="woPickDay(\''+t+'\')">'+WO_DAY_TYPES[t][0]+'</button>';
+    }).join('')+'</div>';
+  if(_woPicking){
+    var week=workoutWeekOf(date),done=_woLiftedDays(),mine=_woDayPlan(date);
+    html+='<div class="wo-track-label wo-daytype-ask">Which workout?</div><div class="wo-daytype-list">'
+      +[0,1,2].map(function(p){
+        var prog=_woProgram(p),on=mine.type==='lift'&&mine.prog===p;
+        var at=week.filter(function(d){return d!==date&&_woDayPlan(d).prog===p;});
+        // An unfinished one is the one that would trade days.
+        var open=at.filter(function(d){return !done[d];})[0],day=open||at[0];
+        var note=on?'Planned here':!day?'Not on another day this week'
+          :(open?'Planned ':'Done ')+WO_DAYS[week.indexOf(day)].label+(!open?'':open<_woLocalDayKey()?', not done':', the days will trade');
+        return '<button type="button" class="wo-daytype-workout'+(on?' active':'')+'" aria-pressed="'+on+'" onclick="woPickDay(\'lift\','+p+')">'
+          +'<span>Day '+prog.day+': '+prog.name+'</span><span class="wo-daytype-note">'+note+'</span></button>';
+      }).join('')+'</div>';
+  }
+  return html+'</div>';
+}
+// A tap on the picker. Weights first asks which workout, then calls again with prog.
+function woPickDay(type,prog){
+  if(type==='lift'&&prog===undefined){_woPicking=!_woPicking;renderWorkout();return;}
+  _woPicking=false;
+  var date=_woShownDate();
+  var c=workoutDayChange(state.workoutDays,WO_DAYS,date,type,prog,_woLiftedDays(),_woLocalDayKey());
+  var dates=Object.keys(c.set);
+  if(dates.length){
+    var before=_woDayPlan(date).type,other=dates.filter(function(d){return d!==date;})[0];
+    var otherBefore=other&&_woDayPlan(other).type;
+    _woSaveDays(c);
+    var name=function(d){return WO_DAYS[workoutWeekOf(d).indexOf(d)].label;};
+    var words=function(d){return name(d)+' is now '+(c.set[d].t==='rest'?'a rest day':WO_DAY_TYPES[c.set[d].t][0]);};
+    toast(before==='lift'&&type==='lift'
+      ?(other&&c.set[other].t==='lift'?name(date)+' and '+name(other)+' traded workouts':name(date)+' has a new workout')
+      :words(date)+(other&&c.set[other].t!==otherBefore?'. '+words(other):'')
+        +(before==='lift'?'. To lift another day, tap Weights on it':''));
+  }
+  renderWorkout();
+}
+// Saves a workoutDayChange. Added sets and accepted weights go with their workout.
+function _woSaveDays(c){
+  var now=Date.now();
+  // Later than the tap it replaces, even if this device's clock runs behind.
+  var put=function(all,key,val){all[key]=Object.assign({},val,{u:Math.max(now,((all[key]||{}).u||0)+1)});};
+  if(!state.workoutDays)state.workoutDays={};
+  Object.keys(c.set).forEach(function(d){put(state.workoutDays,d,c.set[d]);});
+  [['workoutAdds',{n:0}],['workoutTargets',{do:'',w:null}]].forEach(function(kind){
+    var all=state[kind[0]],next={};
+    if(!all)return;
+    // Every old day is cleared first: two workouts can share an exercise.
+    c.moves.forEach(function(m){_woProgram(m.prog).exercises.forEach(function(ex){
+      if(all[m.from+'|'+ex.id])next[m.from+'|'+ex.id]=kind[1];
+      if(all[m.to+'|'+ex.id])next[m.to+'|'+ex.id]=kind[1];
+    });});
+    c.moves.forEach(function(m){_woProgram(m.prog).exercises.forEach(function(ex){
+      var had=all[m.from+'|'+ex.id];
+      if(had)next[m.to+'|'+ex.id]=had;
+    });});
+    Object.keys(next).forEach(function(k){put(all,k,next[k]);});
+  });
+  save();
+}
 
 // Single source of truth for active-recovery activities -- previously
 // duplicated between _renderWalkDay and woSwitchActivity, which is how a
@@ -15466,7 +15562,7 @@ function _renderWalkDay(){
   var activeActivity='cardio';
   var activities=WO_RECOVERY_ACTIVITIES;
 
-  var html='<div class="wo-recovery-header color-bar day-cardio">&#127807; '+dayName+' -- Active Recovery</div>'
+  var html='<div class="wo-recovery-header color-bar day-cardio">&#127807; '+dayName+' -- Movement</div>'
     +'<div class="wo-activity-tabs">';
   ['cardio','hike','yoga','mobility15'].forEach(function(key){
     var a=activities[key];
@@ -15492,7 +15588,7 @@ function _renderActivityDetail(a){
     // Cardio has its own Finish button.
     +'<div class="wo-complete-section"'+(a.cardio?' style="display:none"':'')+'>'
     +'<label class="wo-complete-label">'
-    +'<input type="checkbox" onclick="completeWorkout(\'recovery\','+WO_ACTIVE_DAY+',this)"> ✓ Recovery Completed'
+    +'<input type="checkbox" onclick="completeWorkout(\'recovery\','+WO_ACTIVE_DAY+',this)"> ✓ Movement Completed'
     +'</label>'
     +'</div>';
 }
@@ -15514,10 +15610,8 @@ function woSwitchActivity(btn,key){
 }
 
 function _renderLiftDay(){
-  var liftDayMap={0:0,2:1,4:2};
-  var progIdx=liftDayMap[WO_ACTIVE_DAY];
-  if(progIdx===undefined)progIdx=0;
-  
+  var progIdx=_woDayPlan(_woShownDate()).prog||0;
+
   // Determine which track is selected for this day (default 'primary')
   if(!state.workoutTracks)state.workoutTracks={};
   var dayLetter=['A','B','C'][progIdx];
@@ -15591,9 +15685,7 @@ function setWorkoutTrack(dayLetter,trackId){
   // Re-render the workout modal
   if(typeof openWorkoutModal==='function'){
     var body=document.querySelector('#workoutModal .modal-blur-body');
-    if(body){
-      body.innerHTML=_renderLiftDay();
-    }
+    if(body)renderWorkout();
   }
   toast('Switched to '+WO_TRACKS[trackId].name);
 }
@@ -15627,9 +15719,10 @@ function woSetTarget(dates,exId,step){
 
 // The date of the day the Workout screen is showing. Its days have no dates, so it
 // uses the same week as Week coach, and today for today.
-function _woShownDate(){
+function _woShownDate(){return _woDateOf(WO_ACTIVE_DAY);}
+function _woDateOf(day){
   var today=_woLocalDayKey(),idx=(new Date().getDay()+6)%7;
-  return WO_ACTIVE_DAY===idx?today:workoutCoachWeek(today)[WO_ACTIVE_DAY];
+  return day===idx?today:workoutCoachWeek(today)[day];
 }
 function _woAddedHere(exId){
   if(typeof workoutAddedSets!=='function')return 0;   // older cached sync-merge.js
@@ -16181,7 +16274,7 @@ function completeWorkout(type,dayIndex,box){
     var prog=WO_TRACKS[trackId].program[dayIndex];
     workoutName='Day '+prog.day+': '+prog.name+' ('+WO_TRACKS[trackId].name+')';
   }else if(type==='recovery'){
-    workoutName=dayLabel+' -- Active Recovery';
+    workoutName=dayLabel+' -- Movement';
   }
   
   // The id is required: completedWorkouts is merged by id (SYNC_UNION_ARRAYS in

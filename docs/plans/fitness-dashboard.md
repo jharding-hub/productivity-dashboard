@@ -147,8 +147,7 @@ As built: `WeekTab` in `FitnessDashboard.jsx`. The muscle list Joe approved is
 Core, carries, cardio, halo, get-up, windmill and gladiator aren't counted.
 `workoutCoachWeek` and `workoutPlanSets` in `sync-merge.js` do the sums. "Each side"
 is one set. An exercise swapped on the Workout screen isn't saved, so the planned one
-counts. Walk days say "Active recovery", like the Workout screen, not the design's
-"Cardio". The "Optional additions" card comes with step 5.
+counts. Walk days said "Active recovery" until 2026-12-31, and now say "Movement". The "Optional additions" card comes with step 5.
 
 ### Step 5: Week coach, Add buttons
 - Suggest sets for muscles under 10, using exercises already in the plan.
@@ -293,6 +292,23 @@ dashboard's Today view, shown while the Personal Wellness panel is switched on.
 - It uses the tab's own functions, so a rule changed there changes here.
 - `useWatchData(open, quietMs)`: the card asks jarvis at most every 30 minutes and never
   on a timer, except once on a new day. Each request costs a KV write.
+
+## Day choices (2026-12-31)
+Joe wanted to swap days by how their body feels, not by a schedule. The standard week in
+`WO_DAYS` (Mon, Wed, Fri Weights; Tue, Thu, Sat Movement; Sun Rest day) is a suggestion.
+- The Workout screen has three buttons for the day shown. Weights asks which of the
+  three workouts. Weights again, on a lifting day, changes the workout.
+- `state.workoutDays['YYYY-MM-DD'] = { t, p, u }` holds a choice, for that date only.
+  Never delete a date. `mergeWorkoutDays` follows the rules of `mergeWorkoutAdds`.
+- `workoutDayChange` in `sync-merge.js` has the swap rules. An unfinished workout picked
+  for another day that week trades days. A finished one stays. A past day never gets one.
+- Added sets and accepted weights follow their workout to its new day (`_woSaveDays`).
+- Read the plan with `_woDayPlan(date)` or `plannedDay(date)`, never `WO_DAYS` alone.
+- "Lifting this week" counts against the lifting days planned after the choices, so a day
+  changed to rest doesn't count as missed.
+- Workouts saved before keep "Active Recovery" and "MetCon" in their names. The saved
+  type is still `recovery`.
+- An iPhone build from before this shows the standard week.
 
 ## Watch and food data
 Built 2026-12-28. See `docs/plans/athletedata-link.md`. The "n/a" column above fills in for
